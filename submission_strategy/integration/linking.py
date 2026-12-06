@@ -14,11 +14,23 @@ Usage:
 """
 
 import os
-from pathlib import Path
 import sqlite3
+import sys
+from pathlib import Path
 
-# RAG paths
-RAG_DB_PATH = (Path(__file__).resolve().parents[2] / 'Local_Rag' / 'rag' / 'data' / 'rag.db')
+# RAG paths — resolved through the RAG config so RAG_DATA_DIR (exported by the
+# launcher) is honored. The old hardcoded Local_Rag/rag/data path does not exist
+# on relocated installs, and sqlite3.connect silently created an empty DB there,
+# which then failed every link with "no such table: papers".
+RAG_ROOT = Path(__file__).resolve().parents[2] / 'Local_Rag' / 'rag'
+
+
+def _rag_db_path() -> Path:
+    if str(RAG_ROOT) not in sys.path:
+        sys.path.insert(0, str(RAG_ROOT))
+    import config as rag_config
+    return Path(rag_config.DB_PATH)
+
 
 # JFR paths
 JFR_DB_PATH = (Path(os.environ.get('JFR_DATA_DIR') or str(Path.home() / '.local' / 'share' / 'jfr')) / 'db.sqlite')
@@ -40,7 +52,11 @@ def _open_jfr_db() -> sqlite3.Connection:
 
 
 def _open_rag_db() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(RAG_DB_PATH))
+    path = _rag_db_path()
+    if not path.exists():
+        raise FileNotFoundError(f"RAG database not found at {path} (check RAG_DATA_DIR)")
+    # mode=rw: fail explicitly instead of silently creating an empty database.
+    conn = sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
 

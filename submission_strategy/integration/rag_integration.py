@@ -9,11 +9,18 @@ import sys
 
 
 RAG_ROOT = Path(__file__).resolve().parents[2] / "Local_Rag" / "rag"
-RAG_DB_PATH = RAG_ROOT / "data" / "rag.db"
 JFR_DB_PATH = (
     Path(os.environ.get("JFR_DATA_DIR") or Path.home() / ".local" / "share" / "jfr")
     / "db.sqlite"
 )
+
+
+def _rag_db_path() -> Path:
+    """Resolve the live RAG database through config (honors RAG_DATA_DIR)."""
+    if str(RAG_ROOT) not in sys.path:
+        sys.path.insert(0, str(RAG_ROOT))
+    import config as rag_config
+    return Path(rag_config.DB_PATH)
 
 
 def _search_text(manuscript: dict) -> str:
@@ -54,8 +61,9 @@ def get_manuscript_context(ms_id: str) -> dict:
     fts_query = _fts_query(context_text)
     topical_results = []
 
-    if fts_query and RAG_DB_PATH.exists():
-        rag_conn = sqlite3.connect(str(RAG_DB_PATH))
+    rag_db = _rag_db_path()
+    if fts_query and rag_db.exists():
+        rag_conn = sqlite3.connect(rag_db.as_uri() + "?mode=rw", uri=True)
         rag_conn.row_factory = sqlite3.Row
         try:
             rows = rag_conn.execute(
