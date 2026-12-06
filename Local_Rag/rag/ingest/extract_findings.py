@@ -158,8 +158,11 @@ def call_model(text, model, base_url):
         "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 1800},
     }
     apply_thinking_off(payload, model)
+    # Structured-output generation can be slow, and a long-lived chat instance
+    # gradually slows as its KV cache saturates. Allow up to the adapter's own
+    # upstream budget (300s) so a slow passage retries later instead of erroring.
     response = requests.post(
-        base_url.rstrip("/") + "/api/chat", json=payload, timeout=(10, 120)
+        base_url.rstrip("/") + "/api/chat", json=payload, timeout=(10, 300)
     )
     response.raise_for_status()
     result = response.json()
@@ -206,6 +209,18 @@ def extract_findings(
             row["chunk_id"]: dict(row)
             for row in dest.execute("SELECT * FROM kg_attempts WHERE status='ok'")
         }
+        # Passages already rejected by this model stay retryable, but must not
+        # starve fresh ones: a small hard core in high-score sections otherwise
+        # fills every batch and is re-processed forever. Sort them to the back
+        # of each paper's queue so fresh passages fill the batch first; they are
+        # retried once fresh candidates run out (then plateau detection applies).
+        rejected_before = {
+            row["chunk_id"]
+            for row in dest.execute(
+                "SELECT chunk_id FROM kg_attempts WHERE status='rejected' AND model=?",
+                (model,),
+            )
+        }
         candidates = []
         for pid in sorted(scoped):
             for row in source.execute(
@@ -235,10 +250,17 @@ def extract_findings(
                     (kg._section_score(chunk["section_name"] or ""), chunk)
                 )
         # Round-robin across papers so a long thesis cannot monopolize a batch.
+        # Fresh passages (tier 0) precede previously-rejected ones (tier 1)
+        # within each paper, so retries never crowd out new work.
         grouped = {}
         for score, chunk in sorted(
             candidates,
-            key=lambda item: (-item[0], item[1]["paper_id"], item[1]["position"] or 0),
+            key=lambda item: (
+                1 if item[1]["chunk_id"] in rejected_before else 0,
+                -item[0],
+                item[1]["paper_id"],
+                item[1]["position"] or 0,
+            ),
         ):
             grouped.setdefault(chunk["paper_id"], []).append(chunk)
         selected = []
@@ -253,6 +275,7 @@ def extract_findings(
             "checked": 0,
             "accepted": 0,
             "rejected": 0,
+            "errors": 0,
             "total": len(selected),
             "remaining": max(0, len(candidates) - len(selected)),
         }
@@ -260,8 +283,42 @@ def extract_findings(
             if stop and stop():
                 stats["cancelled"] = True
                 break
-            answer = call_model(chunk["text"], model, base_url)
-            claims, rejected = validate_claims(answer, chunk["text"])
+            try:
+                answer = call_model(chunk["text"], model, base_url)
+                claims, rejected = validate_claims(answer, chunk["text"])
+            except (requests.RequestException, ValueError, TypeError, RuntimeError):
+                # One offline/malformed passage must not abort the whole batch.
+                # Record a retryable error checkpoint (not 'ok') and continue so
+                # a single poison chunk cannot stall the sweep indefinitely.
+                current = source.execute(
+                    "SELECT text FROM chunks WHERE chunk_id=? AND paper_id=?",
+                    (chunk["chunk_id"], chunk["paper_id"]),
+                ).fetchone()
+                if (
+                    current
+                    and hashlib.sha256((current[0] or "").encode()).hexdigest()
+                    == chunk["text_hash"]
+                    and dest.execute(
+                        "SELECT 1 FROM kg_papers WHERE paper_id=?", (chunk["paper_id"],)
+                    ).fetchone()
+                ):
+                    with dest:
+                        dest.execute(
+                            "INSERT OR REPLACE INTO kg_attempts VALUES(?,?,?,?,?,?)",
+                            (
+                                chunk["chunk_id"],
+                                chunk["paper_id"],
+                                chunk["text_hash"],
+                                model,
+                                "error",
+                                time.time(),
+                            ),
+                        )
+                stats["checked"] += 1
+                stats["errors"] += 1
+                if progress:
+                    progress(dict(stats))
+                continue
             # All-invalid responses stay retryable instead of appearing complete.
             if rejected and not claims:
                 attempt_status = "rejected"

@@ -336,13 +336,52 @@ class FindingsTests(Fixture):
     def test_model_failure_is_retryable_and_does_not_mark_chunk_complete(self):
         self.paper()
         kg.build_index()
-        with (
-            patch.object(extraction, "call_model", side_effect=RuntimeError("offline")),
-            self.assertRaisesRegex(RuntimeError, "offline"),
-        ):
-            extraction.extract_findings("local-model", "http://local")
+        with patch.object(extraction, "call_model", side_effect=RuntimeError("offline")):
+            result = extraction.extract_findings("local-model", "http://local")
+        self.assertEqual((result["errors"], result["accepted"]), (1, 0))
+        # An errored passage is checkpointed as retryable, never counted as done.
         self.assertEqual(kg.status()["checked_chunks"], 0)
         self.assertEqual(self.extract()["accepted"], 1)
+
+    def test_one_malformed_passage_does_not_abort_the_batch(self):
+        self.paper("one")
+        self.paper("two")
+        kg.build_index()
+        calls = []
+
+        def flaky(text, model, base_url):
+            calls.append(text)
+            if len(calls) == 1:
+                raise json.JSONDecodeError("Expecting property name", "{", 1)
+            return {"claims": [self.claim()]}
+
+        with patch.object(extraction, "call_model", side_effect=flaky):
+            result = extraction.extract_findings("local-model", "http://local")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual((result["checked"], result["errors"], result["accepted"]), (2, 1, 1))
+        # The good passage's finding is saved despite the earlier failure.
+        self.assertEqual(kg.status()["checked_chunks"], 1)
+        self.assertEqual(kg.status()["findings"], 1)
+
+    def test_previously_rejected_passages_do_not_starve_fresh_ones(self):
+        self.paper("one", text=POSITIVE)
+        self.paper("two", text=POSITIVE)
+        kg.build_index()
+        # Turn "one" into a rejected passage (fabricated quote fails validation).
+        self.extract(
+            {"claims": [self.claim(quote=POSITIVE + " Fabricated.")]}, paper_ids=["one"]
+        )
+        self.assertEqual(kg.status()["checked_chunks"], 0)
+        # With one slot, the fresh passage must be chosen over retrying "one".
+        result = self.extract(max_chunks=1)
+        self.assertEqual(result["accepted"], 1)
+        with closing(kg.connect()) as conn:
+            rows = {
+                r["chunk_id"]: r["status"]
+                for r in conn.execute("SELECT chunk_id, status FROM kg_attempts")
+            }
+        self.assertEqual(rows["two-chunk"], "ok")
+        self.assertEqual(rows["one-chunk"], "rejected")
 
     def test_empty_results_checkpoint_and_cancellation_preserves_work(self):
         self.paper("one")

@@ -35,6 +35,7 @@ class ChatBody(BaseModel):
     stream: bool = True
     options: dict = Field(default_factory=dict)
     think: bool | None = None
+    format: dict | str | None = None
 
 
 def chat_payload(body: ChatBody) -> dict:
@@ -55,6 +56,21 @@ def chat_payload(body: ChatBody) -> dict:
         if key in body.options:
             payload[key] = body.options[key]
     payload["max_tokens"] = body.options.get("num_predict", 4096)
+    # Ollama-style `format` (a JSON schema, or "json") maps to LM Studio's
+    # json_schema response_format. Without it the model emits free-form JSON
+    # that can be malformed (trailing commas / unescaped quotes). LM Studio
+    # rejects response_format.type "json_object", so always send a schema.
+    if isinstance(body.format, dict):
+        schema = body.format
+    elif body.format == "json":
+        schema = {"type": "object"}
+    else:
+        schema = None
+    if schema is not None:
+        payload["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "response", "strict": True, "schema": schema},
+        }
     # Verified against this workstation's Qwen server. Other models inherit
     # their server setting unless explicitly overridden for this test session.
     effort = os.environ.get("LM_STUDIO_REASONING_EFFORT")

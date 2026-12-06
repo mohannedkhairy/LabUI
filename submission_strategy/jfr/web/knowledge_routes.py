@@ -62,11 +62,14 @@ def _run(kind, values):
                 progress=lambda s: update(
                     done=s["checked"],
                     total=s["total"],
-                    message=f"Checked {s['checked']}/{s['total']} passages · {s['accepted']} findings · {s['rejected']} rejected",
+                    message=f"Checked {s['checked']}/{s['total']} passages · {s['accepted']} findings · {s['rejected']} rejected"
+                    + (f" · {s['errors']} errors" if s.get("errors") else ""),
                 ),
             )
             prefix = "Stopped after" if stats.get("cancelled") else "Finished:"
             message = f"{prefix} {stats['checked']} passages, {stats['accepted']} source-checked findings; {stats['remaining']} passages remain."
+            if stats.get("errors"):
+                message += f" {stats['errors']} passages errored (retryable; see kg_attempts status='error')."
         update(running=False, message=message, result=stats)
     except Exception as exc:  # noqa: BLE001 -- publish worker errors instead of leaving a stuck running job
         update(

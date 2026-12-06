@@ -44,6 +44,36 @@ class ProxyTests(unittest.TestCase):
         self.assertEqual(response.json()["message"]["content"], "Answer")
         self.assertTrue(response.json()["done"])
 
+    def test_format_schema_is_forwarded_as_json_schema_response_format(self):
+        schema = {"type": "object", "properties": {"claims": {"type": "array"}}, "required": ["claims"]}
+
+        def handler(request):
+            payload = json.loads(request.content)
+            self.assertEqual(payload["response_format"]["type"], "json_schema")
+            self.assertTrue(payload["response_format"]["json_schema"]["strict"])
+            self.assertEqual(payload["response_format"]["json_schema"]["schema"], schema)
+            return httpx.Response(200, json={"choices": [{"message": {"content": "{\"claims\":[]}"}, "finish_reason": "stop"}]})
+
+        response = self.client(handler).post("/api/chat", json={
+            "model": "qwen/test", "messages": [{"role": "user", "content": "Extract"}],
+            "stream": False, "format": schema,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["message"]["content"], "{\"claims\":[]}")
+
+    def test_format_json_maps_to_object_schema_and_absent_format_sends_none(self):
+        seen = []
+
+        def handler(request):
+            seen.append(json.loads(request.content))
+            return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})
+
+        client = self.client(handler)
+        client.post("/api/chat", json={"model": "m", "messages": [], "stream": False, "format": "json"})
+        client.post("/api/chat", json={"model": "m", "messages": [], "stream": False})
+        self.assertEqual(seen[0]["response_format"]["json_schema"]["schema"], {"type": "object"})
+        self.assertNotIn("response_format", seen[1])
+
     def test_stream_converts_sse_to_ollama_lines_and_ignores_reasoning(self):
         events = [
             {"choices": [{"delta": {"reasoning_content": "hidden"}, "finish_reason": None}]},
