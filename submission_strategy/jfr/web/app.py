@@ -136,6 +136,9 @@ app.include_router(_equipment_router, tags=["equipment"])
 from jfr.web.knowledge_routes import router as _knowledge_router
 app.include_router(_knowledge_router)
 
+from jfr.web.display_routes import router as _display_router
+app.include_router(_display_router)
+
 # Mount writing-projects router under /api/rag/* (projects, files, citations, export)
 try:
     from jfr.web.writing_routes import router as _writing_router

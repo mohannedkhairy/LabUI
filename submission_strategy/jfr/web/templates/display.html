@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<!-- LabUI lab display: a standalone, screensaver-style instrument panel.
+     No workspace shell, no navigation — meant for a second screen in
+     fullscreen (see ~/.config/hypr window rule and `labui-display`).
+     Dark is forced; palette and font set still follow the user's choice. -->
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LabUI Display</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23171512'/><circle cx='9' cy='14' r='4.5' fill='none' stroke='%23DE4B2C' stroke-width='1.6'/><circle cx='16' cy='8.5' r='2.6' fill='none' stroke='%230E7C6E' stroke-width='1.5'/><circle cx='17.5' cy='15.5' r='1.4' fill='%23DE4B2C'/></svg>">
+
+  <!-- Pre-paint appearance, same contract as base.html (dark forced). -->
+  <script>
+    window.LABUI_APPEARANCE = {{ appearance | tojson }};
+    (function () {
+      const root = document.documentElement, A = window.LABUI_APPEARANCE;
+      const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+      const pal = get('labui-palette'), font = get('labui-font');
+      if (pal && A.palettes[pal]) root.setAttribute('data-palette', pal);
+      const f = (font && A.fonts[font]) ? font : A.defaults.font;
+      root.setAttribute('data-font', f);
+      if (A.fonts[f].href) {
+        const l = document.createElement('link');
+        l.rel = 'stylesheet'; l.href = A.fonts[f].href;
+        document.head.appendChild(l);
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/themes.css">
+
+  <style>
+  /* Geometry only — every colour resolves to the shared theme tokens. */
+  :root { --radius: 14px; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--ground);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* Slow ambient drift, screensaver-style but calm enough to read. */
+  .glow {
+    position: fixed; inset: -20%; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(38% 42% at 22% 28%, var(--signal), transparent 70%),
+      radial-gradient(34% 38% at 78% 72%, var(--data), transparent 70%);
+    opacity: .055; filter: blur(60px);
+    animation: drift 90s ease-in-out infinite alternate;
+  }
+  @keyframes drift {
+    from { transform: translate3d(-2%, -1%, 0) scale(1); }
+    to   { transform: translate3d(2%, 2%, 0) scale(1.06); }
+  }
+
+  #display {
+    position: relative; z-index: 1;
+    height: 100%; display: flex; flex-direction: column;
+    padding: clamp(16px, 2.2vh, 28px) clamp(20px, 2.4vw, 44px);
+    gap: clamp(12px, 1.8vh, 22px);
+  }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand svg { width: 34px; height: 34px; }
+  .brand-name { font-family: var(--font-display); font-size: 26px; font-weight: 600; letter-spacing: .01em; }
+  .brand-sub { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: var(--ink-faint); }
+  .clock { text-align: right; }
+  .clock-time { font-family: var(--font-mono); font-size: clamp(30px, 4.4vh, 44px); font-weight: 500; line-height: 1; }
+  .clock-date { font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-muted); margin-top: 6px; }
+
+  main {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: 1.55fr 1fr;
+    gap: clamp(12px, 1.6vw, 24px);
+  }
+  .col { display: flex; flex-direction: column; gap: clamp(12px, 1.6vw, 24px); min-height: 0; }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: clamp(16px, 2.4vh, 28px) clamp(18px, 1.8vw, 30px);
+  }
+  .panel-label {
+    font-size: 12px; letter-spacing: .24em; text-transform: uppercase;
+    color: var(--ink-faint); display: flex; align-items: center; gap: 10px;
+  }
+
+  /* ── Extraction hero ─────────────────────────────────────── */
+  #hero { flex: 0 0 auto; }
+  .hero-top { display: flex; justify-content: space-between; align-items: center; }
+  .live { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--live); }
+  .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--live); animation: pulse 2.4s ease-in-out infinite; }
+  .live.idle { color: var(--ink-faint); }
+  .live.idle .live-dot { background: var(--ink-faint); animation: none; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+  .hero-num {
+    font-family: var(--font-display); font-weight: 600;
+    font-size: clamp(56px, 10.5vh, 108px); line-height: 1.04;
+    margin-top: clamp(6px, 1vh, 12px);
+  }
+  .hero-num small { font-size: .32em; font-weight: 400; color: var(--ink-muted); font-family: var(--font-sans); margin-left: 12px; letter-spacing: .02em; }
+
+  .progress { margin-top: clamp(10px, 1.8vh, 20px); }
+  .progress-track { height: 12px; border-radius: 6px; background: var(--sunken); border: 1px solid var(--line); overflow: hidden; }
+  .progress-fill { height: 100%; width: 0; background: var(--signal); border-radius: 6px; transition: width 1.2s cubic-bezier(.4, 0, .2, 1); }
+  .progress-caption { display: flex; justify-content: space-between; margin-top: 8px; font-family: var(--font-mono); font-size: 14px; color: var(--ink-muted); }
+
+  .hero-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: clamp(12px, 2vh, 22px); }
+  .stat { background: var(--sunken); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .stat-num { font-family: var(--font-mono); font-size: clamp(22px, 3.4vh, 32px); font-weight: 500; }
+  .stat-label { font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--ink-faint); margin-top: 4px; }
+
+  .job-line { margin-top: clamp(10px, 1.6vh, 16px); font-family: var(--font-mono); font-size: 14px; color: var(--ink-muted); min-height: 1.4em; }
+  .job-line.error { color: var(--danger); }
+
+  /* ── Latest finding ticker ───────────────────────────────── */
+  #ticker-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .ticker-head { display: flex; justify-content: space-between; align-items: center; }
+  .ticker-count { font-family: var(--font-mono); font-size: 12px; color: var(--ink-faint); }
+  #ticker { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: clamp(6px, 1.2vh, 12px); transition: opacity .3s ease; }
+  #ticker.fade { opacity: 0; }
+  .claim-pair { font-family: var(--font-display); font-size: clamp(24px, 4.2vh, 40px); font-weight: 600; line-height: 1.18; }
+  .claim-relation { font-family: var(--font-mono); font-size: clamp(15px, 2.4vh, 21px); font-weight: 500; margin: 2px 0; }
+  .claim-relation.increases { color: var(--data); }
+  .claim-relation.decreases { color: var(--warn); }
+  .claim-relation.no_detected_effect { color: var(--ink-muted); }
+  .claim-relation.other { color: var(--signal-ink); }
+  .claim-conditions { font-size: clamp(14px, 2.1vh, 18px); color: var(--ink-muted); }
+  .claim-quote {
+    font-family: var(--font-display); font-style: italic;
+    font-size: clamp(16px, 2.6vh, 23px); line-height: 1.4; color: var(--ink);
+    border-left: 3px solid var(--line-firm); padding-left: 16px;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .claim-source { font-size: clamp(12px, 1.8vh, 15px); color: var(--ink-faint); }
+
+  /* ── Right column ────────────────────────────────────────── */
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: clamp(10px, 1.6vh, 16px); }
+  .tile { background: var(--sunken); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .tile-num { font-family: var(--font-display); font-size: clamp(26px, 4.4vh, 40px); font-weight: 600; line-height: 1.1; }
+  .tile-label { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-faint); margin-top: 2px; }
+
+  #lab-panel { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+  .lab-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: clamp(10px, 1.6vh, 16px); }
+  .lab-stat { text-align: left; }
+  .lab-stat .stat-num { font-size: clamp(20px, 3.2vh, 30px); }
+  .lab-stat.attention .stat-num { color: var(--warn); }
+  .lab-list { margin-top: clamp(10px, 1.8vh, 18px); display: flex; flex-direction: column; gap: 8px; }
+  .lab-item { display: flex; justify-content: space-between; gap: 12px; font-size: clamp(13px, 1.9vh, 16px); border-top: 1px solid var(--line); padding-top: 8px; }
+  .lab-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lab-item-meta { font-family: var(--font-mono); font-size: .85em; color: var(--ink-faint); flex-shrink: 0; }
+  .lab-item-meta.overdue { color: var(--danger); }
+  .lab-empty { color: var(--ink-faint); font-size: 14px; margin-top: 12px; }
+
+  /* ── Nanobubble coalescence animation ────────────────────── */
+  #bubble-panel { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
+  #bubble-canvas { flex: 1; min-height: 0; width: 100%; }
+  .bubble-readout {
+    font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-faint);
+    margin-top: 8px; min-height: 1.4em;
+  }
+
+  footer { display: flex; justify-content: space-between; gap: 16px; font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-faint); }
+  footer .warn { color: var(--warn); }
+
+  /* ── Offline overlay ─────────────────────────────────────── */
+  #offline {
+    position: fixed; inset: 0; z-index: 5; display: none;
+    align-items: center; justify-content: center;
+    background: color-mix(in srgb, var(--ground) 82%, transparent);
+    backdrop-filter: blur(6px);
+  }
+  #offline.show { display: flex; }
+  #offline .panel { text-align: center; padding: 34px 48px; }
+  #offline .live-dot { margin: 0 auto 14px; }
+  </style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div id="display">
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--raised)"/><circle cx="9" cy="14" r="4.5" fill="none" stroke="var(--signal)" stroke-width="1.6"/><circle cx="16" cy="8.5" r="2.6" fill="none" stroke="var(--data)" stroke-width="1.5"/><circle cx="17.5" cy="15.5" r="1.4" fill="var(--signal)"/></svg>
+        <div>
+          <div class="brand-name">LabUI</div>
+          <div class="brand-sub">Research lab · live</div>
+        </div>
+      </div>
+      <div class="clock">
+        <div class="clock-time" id="clock-time">--:--:--</div>
+        <div class="clock-date" id="clock-date"></div>
+      </div>
+    </header>
+
+    <main>
+      <div class="col">
+        <section class="panel" id="hero">
+          <div class="hero-top">
+            <div class="panel-label">Findings extraction</div>
+            <div class="live" id="live"><span class="live-dot"></span><span id="live-text">Starting</span></div>
+          </div>
+          <div class="hero-num"><span id="findings">0</span><small>source-checked findings</small></div>
+          <div class="progress">
+            <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+            <div class="progress-caption"><span id="progress-text">0 / 0 passages</span><span id="progress-pct">0%</span></div>
+          </div>
+          <div class="hero-stats">
+            <div class="stat"><div class="stat-num" id="remaining">—</div><div class="stat-label">Remaining</div></div>
+            <div class="stat"><div class="stat-num" id="rate">—</div><div class="stat-label">Passages / hour</div></div>
+            <div class="stat"><div class="stat-num" id="eta">—</div><div class="stat-label">Est. finish</div></div>
+          </div>
+          <div class="job-line" id="job-line"></div>
+        </section>
+
+        <section class="panel" id="ticker-panel">
+          <div class="ticker-head">
+            <div class="panel-label">Latest finding</div>
+            <div class="ticker-count" id="ticker-count"></div>
+          </div>
+          <div id="ticker"></div>
+        </section>
+      </div>
+
+      <div class="col">
+        <section class="panel">
+          <div class="panel-label">Library</div>
+          <div class="tiles">
+            <div class="tile"><div class="tile-num" id="lib-papers">0</div><div class="tile-label">Papers</div></div>
+            <div class="tile"><div class="tile-num" id="lib-topics">0</div><div class="tile-label">Topics</div></div>
+            <div class="tile"><div class="tile-num" id="lib-with-findings">0</div><div class="tile-label">With findings</div></div>
+            <div class="tile"><div class="tile-num" id="lib-per-paper">—</div><div class="tile-label">Findings / paper</div></div>
+          </div>
+        </section>
+
+        <section class="panel" id="lab-panel">
+          <div class="panel-label">Lab</div>
+          <div class="lab-stats">
+            <div class="lab-stat"><div class="stat-num" id="lab-tasks">0</div><div class="stat-label">Open tasks</div></div>
+            <div class="lab-stat" id="lab-overdue-wrap"><div class="stat-num" id="lab-overdue">0</div><div class="stat-label">Overdue</div></div>
+            <div class="lab-stat"><div class="stat-num" id="lab-running">0</div><div class="stat-label">Experiments</div></div>
+            <div class="lab-stat" id="lab-equipment-wrap"><div class="stat-num" id="lab-equipment">0</div><div class="stat-label">Equip. attention</div></div>
+          </div>
+          <div class="lab-list" id="lab-list"></div>
+        </section>
+
+        <section class="panel" id="bubble-panel">
+          <div class="panel-label">Nanobubble coalescence</div>
+          <canvas id="bubble-canvas"></canvas>
+          <div class="bubble-readout" id="bubble-readout"></div>
+        </section>
+      </div>
+    </main>
+
+    <footer>
+      <span id="footer-driver">driver: —</span>
+      <span id="footer-updated">waiting for first update…</span>
+    </footer>
+  </div>
+
+  <div id="offline">
+    <div class="panel">
+      <div class="live-dot"></div>
+      <div class="panel-label" style="justify-content:center">Reconnecting to LabUI…</div>
+    </div>
+  </div>
+
+  <script src="/static/display.js"></script>
+  <script src="/static/display_bubbles.js"></script>
+</body>
+</html>
