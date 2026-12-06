@@ -12,7 +12,7 @@ import httpx
 from jfr.db.schema import init_db
 from jfr.config import Policy
 from jfr.matching.engine import ManuscriptInput, recommend
-from jfr.corpus import builder
+from jfr.corpus import builder, embed_corpus
 from jfr.web import corpus_tasks
 
 
@@ -99,6 +99,7 @@ class JournalRankingTests(unittest.TestCase):
              patch.object(corpus_tasks, '_state', state), \
              patch.object(corpus_tasks, 'open_vectors') as vectors, \
              patch('jfr.corpus.fetch_openalex_articles', return_value=[]), \
+             patch('jfr.corpus.openalex_abstract_coverage', return_value=None), \
              patch('jfr.corpus.embed_corpus', return_value=0):
             vectors.return_value.__enter__.return_value = Mock()
             corpus_tasks._refresh_worker(limit=2)
@@ -141,6 +142,143 @@ class OpenAlexPagingTests(unittest.TestCase):
     def test_first_page_failure_is_not_reported_as_empty_success(self):
         with self.assertRaises(httpx.HTTPStatusError):
             self.fetch(lambda request: httpx.Response(401))
+
+
+class TitleOnlyTopupTests(unittest.TestCase):
+    """Publishers with poor abstract deposition must not freeze a journal's corpus."""
+
+    def work(self, doi, abstract=True, date='2026-01-01'):
+        w = {'doi': 'https://doi.org/' + doi, 'title': 'Title ' + doi,
+             'publication_date': date, 'keywords': [{'keyword': 'nanobubble'}],
+             'concepts': [{'display_name': 'Chemistry'}]}
+        if abstract:
+            w['abstract_inverted_index'] = {'Scientific': [0], 'abstract': [1]}
+        return w
+
+    def test_title_only_fetch_keeps_abstractless_works_and_drops_filter(self):
+        calls = []
+
+        def handler(request):
+            calls.append(dict(request.url.params))
+            return httpx.Response(200, json={'meta': {'count': 1}, 'results': [self.work('10.1/x', abstract=False)]})
+
+        clients = [httpx.Client(transport=httpx.MockTransport(handler)) for _ in range(2)]
+        with patch.object(builder.httpx, 'Client', side_effect=clients):
+            kept = builder.fetch_openalex_articles('1234-5678', limit=2, require_abstract=False)
+            skipped = builder.fetch_openalex_articles('1234-5678', limit=2)
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0]['abstract'], '')
+        self.assertEqual(kept[0]['keywords'], ['nanobubble'])
+        self.assertEqual(skipped, [])
+        self.assertNotIn('has_abstract', calls[0]['filter'])
+        self.assertIn('has_abstract:true', calls[1]['filter'])
+
+    def test_coverage_probe_ratio_and_safe_failure(self):
+        def handler(request):
+            if 'has_abstract' in request.url.params['filter']:
+                return httpx.Response(200, json={'meta': {'count': 10}})
+            return httpx.Response(200, json={'meta': {'count': 100}})
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        with patch.object(builder.httpx, 'Client', return_value=client):
+            self.assertAlmostEqual(builder.openalex_abstract_coverage('1234-5678'), 0.1)
+        broken = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
+        with patch.object(builder.httpx, 'Client', return_value=broken):
+            self.assertIsNone(builder.openalex_abstract_coverage('1234-5678'))
+
+    def test_ingest_upgrades_title_only_row_when_abstract_arrives(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        conn = init_db(Path(temp.name) / 'jfr.sqlite')
+        self.addCleanup(conn.close)
+        conn.execute("INSERT INTO journal(id,name,publisher,publisher_family) VALUES('energy','Energy','P','p')")
+        title_only = {'doi': '10.1/x', 'title': 'T', 'abstract': '', 'keywords': ['k'], 'topics': []}
+        self.assertEqual(builder.ingest_articles(conn, 'energy', [title_only]), 1)
+        conn.execute("UPDATE corpus_article SET vector_id='1', embedding_model='m'")
+        conn.commit()
+        with_abstract = dict(title_only, abstract='Now deposited.')
+        self.assertEqual(builder.ingest_articles(conn, 'energy', [with_abstract]), 0)
+        row = conn.execute("SELECT abstract, vector_id, embedding_model FROM corpus_article").fetchone()
+        self.assertEqual(row['abstract'], 'Now deposited.')
+        self.assertIsNone(row['vector_id'])
+        self.assertIsNone(row['embedding_model'])
+
+    def refresh(self, coverage, fetch_side_effect):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        path = Path(temp.name) / 'jfr.sqlite'
+        conn = init_db(path)
+        self.addCleanup(conn.close)
+        conn.execute("INSERT INTO journal(id,name,publisher,publisher_family,issn_electronic) VALUES('energy','Energy','P','p','1234-5678')")
+        conn.commit()
+        state = {}
+        settings = SimpleNamespace(db_path=path, abstract_model='unused')
+        with patch.object(corpus_tasks, 'get_settings', return_value=settings), \
+             patch.object(corpus_tasks, '_state', state), \
+             patch.object(corpus_tasks, 'open_vectors') as vectors, \
+             patch('jfr.corpus.fetch_openalex_articles', side_effect=fetch_side_effect) as fetch, \
+             patch('jfr.corpus.openalex_abstract_coverage', return_value=coverage), \
+             patch('jfr.corpus.embed_corpus', return_value=0):
+            vectors.return_value.__enter__.return_value = Mock()
+            corpus_tasks._refresh_worker(limit=2)
+        return state, fetch
+
+    def test_low_coverage_journal_gets_title_only_topup(self):
+        full = {'doi': '10.1/a', 'title': 'A', 'abstract': 'text', 'keywords': [], 'topics': []}
+        bare = {'doi': '10.1/b', 'title': 'B', 'abstract': '', 'keywords': ['k'], 'topics': []}
+        state, fetch = self.refresh(0.1, [[full], [bare]])
+        self.assertEqual(state['phase'], 'done')
+        self.assertEqual(state['articles_added'], 2)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertFalse(fetch.call_args_list[1].kwargs.get('require_abstract', True))
+        self.assertIn('title-only', state['warnings'][0]['message'])
+
+    def test_good_coverage_journal_is_not_topped_up(self):
+        full = {'doi': '10.1/a', 'title': 'A', 'abstract': 'text', 'keywords': [], 'topics': []}
+        state, fetch = self.refresh(0.95, [[full]])
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(state['warnings'], [])
+        self.assertEqual(state['articles_added'], 1)
+
+
+class TitleOnlyScoringTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / 'jfr.sqlite'
+        self.conn = init_db(self.path)
+        self.addCleanup(self.conn.close)
+        self.conn.execute("INSERT INTO journal(id,name,publisher,publisher_family,scope_statement) VALUES('surface','Surface Science','P','p','Colloids and nanobubbles in saline water.')")
+        self.conn.execute("""INSERT INTO corpus_article(journal_id,doi,title,abstract,keywords_json,topics_json,published_date,ingested_at)
+            VALUES('surface','10.1234/bare','Nanobubble salinity experiments','','["nanobubble","salinity"]','["Chemistry"]','2026-01-01','2026-01-01')""")
+        self.conn.commit()
+
+    def test_title_only_rows_count_as_article_text_evidence(self):
+        qdrant = Mock()
+        qdrant.get_collection.side_effect = RuntimeError('No collection yet')
+        with patch('jfr.corpus.embedder.embed_texts'):
+            result = recommend(ManuscriptInput('Nanobubble salinity stability', 'Nanobubble salinity stability', 'Nanobubble salinity stability'),
+                               self.conn, qdrant, Policy(), 'unused', 'unused')[0]
+        self.assertEqual(result.evidence_basis, 'article_text')
+        self.assertEqual(result.corpus_articles, 1)
+        self.assertEqual(result.nearest_articles[0]['doi'], '10.1234/bare')
+
+    def test_embed_corpus_uses_title_and_keywords_for_title_only_rows(self):
+        captured = {}
+
+        def fake_embed(texts, model_name, batch_size=64):
+            captured['texts'] = list(texts)
+            import numpy as np
+            return np.zeros((len(texts), 768), dtype='float32')
+
+        qdrant = Mock()
+        with patch('jfr.corpus.embedder.embed_texts', side_effect=fake_embed):
+            added = embed_corpus(self.conn, 'surface', qdrant, 'journal_surface', 'unused')
+        self.assertEqual(added, 1)
+        self.assertIn('Nanobubble salinity experiments', captured['texts'][0])
+        self.assertIn('nanobubble salinity', captured['texts'][0])
+        qdrant.upsert.assert_called_once()
+        self.assertIsNotNone(self.conn.execute("SELECT vector_id FROM corpus_article").fetchone()['vector_id'])
 
 
 if __name__ == '__main__':

@@ -91,10 +91,11 @@ def _lexical_evidence(conn, journals, manuscript, top_k):
     texts = [(j['name'] or '') + '. ' + (j['scope_statement'] or '') for j in journals]
     owners = []
     for journal in journals:
-        rows = conn.execute("""SELECT doi,title,abstract FROM corpus_article WHERE journal_id=?
-            AND trim(COALESCE(abstract,''))!='' ORDER BY published_date DESC LIMIT 500""", (journal['id'],)).fetchall()
+        rows = conn.execute("""SELECT doi,title,abstract,keywords_json FROM corpus_article WHERE journal_id=?
+            AND trim(COALESCE(title,''))!='' ORDER BY published_date DESC LIMIT 500""", (journal['id'],)).fetchall()
         for row in rows:
-            texts.append((row['title'] or '') + '. ' + (row['abstract'] or ''))
+            body = (row['abstract'] or '').strip() or ' '.join(json.loads(row['keywords_json'] or '[]'))
+            texts.append((row['title'] or '') + '. ' + body)
             owners.append((journal['id'], row))
     evidence = {j['id']: {'scope': 0.0, 'article_score': 0.0, 'articles': [], 'count': 0} for j in journals}
     if not texts:
@@ -123,7 +124,7 @@ def _build_bm25_corpus(conn: sqlite3.Connection, journal_id: str, limit: int = 5
     rows = conn.execute(
         """SELECT id, doi, title, abstract, keywords_json, topics_json
            FROM corpus_article
-           WHERE journal_id=? AND abstract IS NOT NULL AND abstract != ''
+           WHERE journal_id=? AND trim(COALESCE(title,'')) != ''
            ORDER BY published_date DESC LIMIT ?""",
         (journal_id, limit),
     ).fetchall()

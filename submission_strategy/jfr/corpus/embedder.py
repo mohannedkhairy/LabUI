@@ -6,6 +6,7 @@ across corpus and query vectors.  bge-large is loaded lazily for re-ranking only
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 import numpy as np
@@ -42,9 +43,9 @@ def embed_corpus(
     from qdrant_client.models import PointStruct
 
     rows = conn.execute(
-        """SELECT id, doi, title, abstract FROM corpus_article
+        """SELECT id, doi, title, abstract, keywords_json, topics_json FROM corpus_article
            WHERE journal_id=? AND (vector_id IS NULL OR embedding_model != ?)
-           AND abstract IS NOT NULL AND abstract != ''""",
+           AND trim(COALESCE(title,'')) != ''""",
         (journal_id, model_name),
     ).fetchall()
 
@@ -52,7 +53,15 @@ def embed_corpus(
         return 0
 
     ids = [r["id"] for r in rows]
-    texts = [f"{r['title']}. {r['abstract']}" for r in rows]
+    texts = []
+    for r in rows:
+        if (r["abstract"] or "").strip():
+            texts.append(f"{r['title']}. {r['abstract']}")
+        else:
+            # Title-only top-up record (source deposits no abstract): title plus
+            # keywords/topics still carries enough topical signal for fit.
+            extra = json.loads(r["keywords_json"] or "[]") + json.loads(r["topics_json"] or "[]")
+            texts.append(f"{r['title']}. {' '.join(extra)}")
 
     embedded = 0
     for i in range(0, len(texts), batch_size):

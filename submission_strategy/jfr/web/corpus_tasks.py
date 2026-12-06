@@ -47,6 +47,8 @@ REFRESH_DAYS = int(os.environ.get("JFR_CORPUS_REFRESH_DAYS", "7"))
 SOURCE = os.environ.get("JFR_CORPUS_SOURCE", "openalex")
 MONTHS = int(os.environ.get("JFR_CORPUS_MONTHS", "36"))
 LIMIT = int(os.environ.get("JFR_CORPUS_LIMIT", "500"))
+# Below this OpenAlex abstract coverage a journal gets a title-only top-up.
+TITLE_ONLY_COVERAGE = 0.6
 
 
 # ── Shared Qdrant access ─────────────────────────────────────────────────────
@@ -152,6 +154,7 @@ def _refresh_worker(
             fetch_crossref_articles,
             ingest_articles,
             embed_corpus,
+            openalex_abstract_coverage,
         )
         from qdrant_client.models import Distance, VectorParams
 
@@ -201,6 +204,22 @@ def _refresh_worker(
                     if not articles:
                         errors.append({'journal': jid, 'phase': 'fetching', 'message': 'No recent articles returned'})
                     total_added += ingest_articles(conn, jid, articles)
+                    if source != "crossref":
+                        # Publishers that deposit few abstracts (Energy, …) would
+                        # otherwise trickle: top up with title-only records so the
+                        # corpus and recommendations stay current.
+                        coverage = openalex_abstract_coverage(issn, months=months)
+                        if coverage is not None and coverage < TITLE_ONLY_COVERAGE:
+                            topup = fetch_openalex_articles(
+                                issn, months=months, limit=limit, require_abstract=False
+                            )
+                            added = ingest_articles(conn, jid, topup)
+                            total_added += added
+                            warnings.append({
+                                'journal': jid,
+                                'message': f'OpenAlex abstract coverage {coverage:.0%}; '
+                                           f'supplemented {added} title-only records',
+                            })
                 except Exception as e:
                     errors.append({'journal': jid, 'phase': 'fetching', 'message': str(e)})
                     _set(message=f"{jid}: fetch error: {e}")
