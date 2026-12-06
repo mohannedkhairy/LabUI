@@ -29,3 +29,11 @@ npm run tauri build              # produces LabUI.app and a .dmg under src-tauri
 ## Next steps
 Port features from the Python app (`main` branch, `submission_strategy/` and `Local_Rag/`),
 starting with PDF ingest and the library database.
+
+## Milestone 1 (this branch): PDF library
+- Drag PDFs onto the window. Each file is parsed page by page with `lopdf`, and the result is stored in
+  SQLite at the app data directory (`~/Library/Application Support/com.labui.native/labui.db` on macOS).
+- Status per paper: `ok` (text extracted), `no_text` (pages but no text layer, usually scanned),
+  or `error` (the real parser message is stored and shown).
+- Parser panics are caught and reported as errors instead of crashing.
+- Test on your own PDFs: `LABUI_TEST_PDFS="/path/a.pdf:/path/b.pdf" cargo test -- --nocapture` in `src-tauri/`.
