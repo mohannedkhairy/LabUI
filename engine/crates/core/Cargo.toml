@@ -1,0 +1,21 @@
+[package]
+name = "labui-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+# Direct dep so build.rs receives DEP_SQLITE3_INCLUDE (links=sqlite3 metadata
+# only propagates to direct dependents). Version matches rusqlite 0.37.
+libsqlite3-sys = { version = "0.35", features = ["bundled"] }
+anyhow.workspace = true
+fs2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile = "3"
+sha2 = "0.10"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "download-binaries", "tls-rustls"] }
+
+[build-dependencies]
+cc = "1"

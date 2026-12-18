@@ -1,0 +1,572 @@
+{
+  "schema": 1,
+  "source": "submission_strategy/jfr/web",
+  "workspaces": [
+    {
+      "id": "lab",
+      "name": "Lab",
+      "description": "Preparation, equipment, tasks, and experiments",
+      "home": "/spaces/lab",
+      "icon": "M9 3h6m-5 0v7L4 20h16l-6-10V3M8 14h8",
+      "primary": {
+        "label": "Prepare an experiment",
+        "href": "/plan?new=experiment",
+        "icon": "M9 3h6m-5 0v7L4 20h16l-6-10V3M8 14h8"
+      },
+      "secondary": {
+        "label": "New task",
+        "href": "/plan?new=task",
+        "icon": "M9 5H5v16h14V5h-4M9 3h6v4H9V3zm0 11l2 2 4-5"
+      },
+      "nav": [
+        {
+          "label": "Overview",
+          "href": "/spaces/lab",
+          "icon": "M3 10l9-7 9 7v10H3V10zm6 10v-7h6v7"
+        },
+        {
+          "label": "Calendar",
+          "href": "/plan?view=month&kind=all",
+          "icon": "M8 3v4m8-4v4M3 10h18M5 5h14v16H5V5z"
+        },
+        {
+          "label": "Tasks",
+          "href": "/plan?view=board&kind=task",
+          "icon": "M9 5H5v16h14V5h-4M9 3h6v4H9V3zm0 11l2 2 4-5"
+        },
+        {
+          "label": "Experiments",
+          "href": "/plan?view=list&kind=experiment",
+          "icon": "M9 3h6m-5 0v7L4 20h16l-6-10V3M8 14h8"
+        },
+        {
+          "label": "Equipment inventory",
+          "href": "/equipment",
+          "icon": "M5 3h10l4 4v14H5V3zm4 8h6m-6 4h6"
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "name": "Research & AI",
+      "description": "Your papers, local AI, and research agents",
+      "home": "/spaces/research",
+      "icon": "M21 11c0 5-4 8-9 8H8l-5 3 2-6c-1-1-2-3-2-5a9 8 0 0118 0z",
+      "primary": {
+        "label": "Chat with papers",
+        "href": "/research/chat",
+        "icon": "M21 11c0 5-4 8-9 8H8l-5 3 2-6c-1-1-2-3-2-5a9 8 0 0118 0z"
+      },
+      "secondary": {
+        "label": "Add papers",
+        "href": "/research/upload",
+        "icon": "M5 3h10l4 4v14H5V3zm4 8h6m-6 4h6"
+      },
+      "nav": [
+        {
+          "label": "Overview",
+          "href": "/spaces/research",
+          "icon": "M3 10l9-7 9 7v10H3V10zm6 10v-7h6v7"
+        },
+        {
+          "label": "Chat & agents",
+          "href": "/research/chat",
+          "icon": "M21 11c0 5-4 8-9 8H8l-5 3 2-6c-1-1-2-3-2-5a9 8 0 0118 0z"
+        },
+        {
+          "label": "Library",
+          "href": "/library",
+          "icon": "M12 5v16M3 4c4-1 6 0 9 2 3-2 5-3 9-2v15c-4-1-6 0-9 2-3-2-5-3-9-2V4z"
+        },
+        {
+          "label": "Paper search",
+          "href": "/research/search",
+          "icon": "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+        },
+        {
+          "label": "Publication scout",
+          "href": "/research/scout",
+          "icon": "M8 3v4m8-4v4M3 10h18M5 5h14v16H5V5z"
+        },
+        {
+          "label": "Paper review",
+          "href": "/review",
+          "icon": "M5 3h10l4 4v14H5V3zm4 8h6m-6 4h6"
+        },
+        {
+          "label": "Research memory",
+          "href": "/research/memory",
+          "icon": "M12 5v16M3 4c4-1 6 0 9 2 3-2 5-3 9-2v15c-4-1-6 0-9 2-3-2-5-3-9-2V4z"
+        },
+        {
+          "label": "Notes",
+          "href": "/research/notes",
+          "icon": "M4 20l1-5L16 4l4 4L9 19l-5 1zm11-15l4 4"
+        },
+        {
+          "label": "Knowledge graph",
+          "href": "/research/graph",
+          "icon": "M5 5l14 3-7 12L5 5zm0 0l7 15m0-15v15"
+        },
+        {
+          "label": "Add papers",
+          "href": "/research/upload",
+          "icon": "M5 3h10l4 4v14H5V3zm4 8h6m-6 4h6"
+        }
+      ]
+    },
+    {
+      "id": "writing",
+      "name": "Writing & Publishing",
+      "description": "Drafts, citations, and the path to publication",
+      "home": "/spaces/writing",
+      "icon": "M4 20l1-5L16 4l4 4L9 19l-5 1zm11-15l4 4",
+      "primary": {
+        "label": "Open writing projects",
+        "href": "/write",
+        "icon": "M4 20l1-5L16 4l4 4L9 19l-5 1zm11-15l4 4"
+      },
+      "secondary": {
+        "label": "New manuscript",
+        "href": "/manuscripts/new",
+        "icon": "M5 3h10l4 4v14H5V3zm4 8h6m-6 4h6"
+      },
+      "nav": [
+        {
+          "label": "Overview",
+          "href": "/spaces/writing",
+          "icon": "M3 10l9-7 9 7v10H3V10zm6 10v-7h6v7"
+        },
+        {
+          "label": "Writing projects",
+          "href": "/write",
+          "icon": "M4 20l1-5L16 4l4 4L9 19l-5 1zm11-15l4 4"
+        },
+        {
+          "label": "Manuscripts",
+          "href": "/manuscripts",
+          "icon": "M5 3h10l4 4v14H5V3zm4 8h6m-6 4h6"
+        },
+        {
+          "label": "Journal recommendations",
+          "href": "/recommend",
+          "icon": "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+        },
+        {
+          "label": "Submissions",
+          "href": "/submissions",
+          "icon": "M5 3h10l4 4v14H5V3zm4 8h6m-6 4h6"
+        },
+        {
+          "label": "Published papers",
+          "href": "/publications",
+          "icon": "M12 5v16M3 4c4-1 6 0 9 2 3-2 5-3 9-2v15c-4-1-6 0-9 2-3-2-5-3-9-2V4z"
+        },
+        {
+          "label": "Journals",
+          "href": "/journals",
+          "icon": "M12 5v16M3 4c4-1 6 0 9 2 3-2 5-3 9-2v15c-4-1-6 0-9 2-3-2-5-3-9-2V4z"
+        },
+        {
+          "label": "Writing style",
+          "href": "/research/style",
+          "icon": "M4 20l1-5L16 4l4 4L9 19l-5 1zm11-15l4 4"
+        }
+      ]
+    }
+  ],
+  "appearance": {
+    "default_palette": "bench",
+    "default_font": "editorial",
+    "palettes": {
+      "bench": {
+        "label": "Bench",
+        "blurb": "Vermillion on warm paper",
+        "signal": "#de4b2c",
+        "data": "#0e7c6e",
+        "live": "#8fa31e",
+        "neutral": [
+          75,
+          0.012
+        ]
+      },
+      "sage": {
+        "label": "Sage",
+        "blurb": "Moss green on soft linen",
+        "signal": "#3f7f52",
+        "data": "#2a6f9e",
+        "live": "#9a8f1e",
+        "neutral": [
+          135,
+          0.01
+        ]
+      },
+      "harbor": {
+        "label": "Harbor",
+        "blurb": "Ink blue on cool grey",
+        "signal": "#2c64c9",
+        "data": "#0e8174",
+        "live": "#7f9c1c",
+        "neutral": [
+          250,
+          0.012
+        ]
+      },
+      "plum": {
+        "label": "Plum",
+        "blurb": "Violet on pale lilac-grey",
+        "signal": "#7b4bd0",
+        "data": "#16827a",
+        "live": "#8fa31e",
+        "neutral": [
+          300,
+          0.01
+        ]
+      },
+      "ochre": {
+        "label": "Ochre",
+        "blurb": "Amber on cream",
+        "signal": "#b8650f",
+        "data": "#2a7064",
+        "live": "#7f9c1c",
+        "neutral": [
+          85,
+          0.02
+        ]
+      },
+      "graphite": {
+        "label": "Graphite",
+        "blurb": "Monochrome, pencil on paper",
+        "signal": "#33373d",
+        "data": "#3f6c8c",
+        "live": "#6f8a2a",
+        "neutral": [
+          260,
+          0.004
+        ]
+      }
+    },
+    "fonts": {
+      "editorial": {
+        "label": "Editorial",
+        "blurb": "Fraunces · Public Sans · JetBrains Mono",
+        "sans": "'Public Sans', system-ui, sans-serif",
+        "display": "'Fraunces', Georgia, serif",
+        "mono": "'JetBrains Mono', ui-monospace, monospace",
+        "href": "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap"
+      },
+      "system": {
+        "label": "System",
+        "blurb": "Your Mac's own fonts — SF Pro, New York, SF Mono",
+        "sans": "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif",
+        "display": "ui-serif, 'New York', 'Iowan Old Style', Georgia, serif",
+        "mono": "ui-monospace, 'SF Mono', Menlo, monospace",
+        "href": null
+      },
+      "classic": {
+        "label": "Classic",
+        "blurb": "Source Serif · Inter · IBM Plex Mono",
+        "sans": "'Inter', system-ui, sans-serif",
+        "display": "'Source Serif 4', Georgia, serif",
+        "mono": "'IBM Plex Mono', ui-monospace, monospace",
+        "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      },
+      "plex": {
+        "label": "Plex",
+        "blurb": "IBM Plex Serif · Sans · Mono — one engineered family",
+        "sans": "'IBM Plex Sans', system-ui, sans-serif",
+        "display": "'IBM Plex Serif', Georgia, serif",
+        "mono": "'IBM Plex Mono', ui-monospace, monospace",
+        "href": "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Serif:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      },
+      "readable": {
+        "label": "Readable",
+        "blurb": "Literata · Atkinson Hyperlegible — built for legibility",
+        "sans": "'Atkinson Hyperlegible', system-ui, sans-serif",
+        "display": "'Literata', Georgia, serif",
+        "mono": "'IBM Plex Mono', ui-monospace, monospace",
+        "href": "https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      },
+      "modern": {
+        "label": "Modern",
+        "blurb": "Space Grotesk · DM Sans · DM Mono",
+        "sans": "'DM Sans', system-ui, sans-serif",
+        "display": "'Space Grotesk', system-ui, sans-serif",
+        "mono": "'DM Mono', ui-monospace, monospace",
+        "href": "https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Space+Grotesk:wght@500;600;700&family=DM+Mono:wght@400;500&display=swap"
+      }
+    },
+    "bench_light": {
+      "ground": "#efeae1",
+      "surface": "#fbf8f3",
+      "raised": "#ffffff",
+      "sunken": "#f4efe6",
+      "stock": "#f4e7cd",
+      "stock-line": "#ddcaa4",
+      "ink": "#171512",
+      "ink-muted": "#6e675d",
+      "ink-faint": "#9a9184",
+      "line": "#e6dece",
+      "line-firm": "#d3c8b6",
+      "signal": "#de4b2c",
+      "signal-ink": "#9e2d17",
+      "signal-wash": "#fdf0ec",
+      "data": "#0e7c6e",
+      "data-wash": "#e6f5f2",
+      "live": "#8fa31e",
+      "live-wash": "#f7fae4",
+      "warn": "#b8791b",
+      "danger": "#c0392b",
+      "grid": "rgba(23,21,18,0.055)"
+    },
+    "bench_dark": {
+      "ground": "#0c0b0a",
+      "surface": "#141210",
+      "raised": "#1c1a16",
+      "sunken": "#171512",
+      "stock": "#241f17",
+      "stock-line": "#453b28",
+      "ink": "#f2ece2",
+      "ink-muted": "#a79e90",
+      "ink-faint": "#7a7266",
+      "line": "#2b2721",
+      "line-firm": "#3c362d",
+      "signal": "#ff6a45",
+      "signal-ink": "#ff8f73",
+      "signal-wash": "#2a1611",
+      "data": "#2fbfac",
+      "data-wash": "#0c2723",
+      "live": "#c6db3a",
+      "live-wash": "#232709",
+      "warn": "#e3a53d",
+      "danger": "#e8695c",
+      "grid": "rgba(242,236,226,0.05)"
+    },
+    "backgrounds": [
+      "grid",
+      "dots",
+      "plain"
+    ]
+  },
+  "templates": [
+    {
+      "file": "submission_strategy/jfr/web/templates/_equipment_forms.html",
+      "kind": "partial"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/_publication_path.html",
+      "kind": "partial"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/_results_partial.html",
+      "kind": "partial"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/_scout_widget.html",
+      "kind": "partial"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/_space_lab.html",
+      "kind": "partial"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/_space_research.html",
+      "kind": "partial"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/_space_writing.html",
+      "kind": "partial"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/_submission_timeline.html",
+      "kind": "partial"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/_workspace_compatibility.html",
+      "kind": "partial"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/_workspace_navigation.html",
+      "kind": "partial"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/base.html",
+      "kind": "shell"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/dashboard.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/display.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/equipment.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/equipment_detail.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/equipment_form.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/journals.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/library.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/manuscript_edit.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/manuscript_new.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/manuscripts.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/planner.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/publications.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/recommend.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/research_chat.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/research_graph.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/research_lab.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/research_memory.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/research_notes.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/research_paper_view.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/research_scout.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/research_search.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/research_style.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/research_upload.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/review.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/submission_detail.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/submissions.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/writing_projects.html",
+      "kind": "page"
+    },
+    {
+      "file": "submission_strategy/jfr/web/templates/writing_workspace.html",
+      "kind": "page"
+    }
+  ],
+  "fingerprints": {
+    "submission_strategy/jfr/web/workspaces.py": "03da59ef597050c6061e3ab03f8fbccb20e8575c3def71cb6e8bd625ac053f51",
+    "submission_strategy/jfr/web/workspace_routes.py": "f6b810a2aab4b65e9ab1246080ba9ad900beede9279b3e6e49991adccfe15965",
+    "submission_strategy/jfr/web/themes.py": "62095f5f4b76fa89c6806831a3613be280a268fde55f0e0859cb0d346496db45",
+    "submission_strategy/jfr/web/templates/_equipment_forms.html": "ed8ce0196301abbee861dd3677739aedef1ca2e87e51bfcc88ddedd4fbe090ca",
+    "submission_strategy/jfr/web/templates/_publication_path.html": "5a8e46f61d8bfff9b3521c1717d8f4d2d2f6f78bc65b6f9dc9de9e7f6f797bc1",
+    "submission_strategy/jfr/web/templates/_results_partial.html": "810b8be23f3ee6da84006ea697d0b3bcecd1a753c0fed5cbc2cd1aa5822a85b5",
+    "submission_strategy/jfr/web/templates/_scout_widget.html": "607dc5d71dbe9ab27be420a63c5c7bbddb3efaaf35794bb5e58a74f4cb5e457f",
+    "submission_strategy/jfr/web/templates/_space_lab.html": "c7c4eafdd68e66321ca071dbc9ed898e34d609a449f5adf08e32e3c8ebe1c8b0",
+    "submission_strategy/jfr/web/templates/_space_research.html": "bc8defa1e7d8604583f514865b180bab9b43ddb7d75a2ce22479ae285eb7e406",
+    "submission_strategy/jfr/web/templates/_space_writing.html": "bbca87c78373d4f4eeed42f511f792fb3f8ab5b4b27b56d95a5cdcd2fef997da",
+    "submission_strategy/jfr/web/templates/_submission_timeline.html": "dd4a1be42cf88b8ee0a958fa59d7dc1bad3890b4d811ca0e2a6ca53bb1663428",
+    "submission_strategy/jfr/web/templates/_workspace_compatibility.html": "955acc50453133c7b74d90bc01e202469690df602681898a2eb1e864967a943f",
+    "submission_strategy/jfr/web/templates/_workspace_navigation.html": "bd79fb2b20d2bf5a3550a0d2f3052754548f56b144235bc6c588b46193f2bf10",
+    "submission_strategy/jfr/web/templates/base.html": "e669b873f4e62dbe53eed1357f8a8215e0b6c3c418e23b98ef3c06632e838f1b",
+    "submission_strategy/jfr/web/templates/dashboard.html": "9f647c8cc93c0e2953d0d7fe71653b2259eea3ac28504b5c27ae3a5d1a960b7f",
+    "submission_strategy/jfr/web/templates/display.html": "afdb4b0c343223c29d32c263bdce702b3124de1f75bc8918a55eb3b06bc8b0ec",
+    "submission_strategy/jfr/web/templates/equipment.html": "5d15c53c9f27fa7eee94799362b1d5e3bfb2f34f8794a7fdfb57a19ba74c4216",
+    "submission_strategy/jfr/web/templates/equipment_detail.html": "e11e5c70deae33adda204fb802c8a3e3d8a7350ab3387b5de2ebe05cfb64a0a2",
+    "submission_strategy/jfr/web/templates/equipment_form.html": "c3a03c9511a444f15c1552485d74617dfd0c301f83fadbaec19d20ad54deb286",
+    "submission_strategy/jfr/web/templates/journals.html": "23535040d471bb4b7dfcc37b9f334939a78287aaa0051dbf2dcf1135524db1c6",
+    "submission_strategy/jfr/web/templates/library.html": "100adacd6bfa13c42d41d83fd84e579b3b3b5f154c93c08987a65d3af1f5cafd",
+    "submission_strategy/jfr/web/templates/manuscript_edit.html": "a2b10086a9d0843ee97bd6fda0aab7c92d8f12d2e10f8bc4eff4c6105fda1b28",
+    "submission_strategy/jfr/web/templates/manuscript_new.html": "1e9d7d81ff7e1dee8cc6b2fb93caa058a65a72f5b714f2e409085f9d799b33ac",
+    "submission_strategy/jfr/web/templates/manuscripts.html": "89724626bc29abab6a53fc445756b7a6df901b636d1a23dbedc6a1e54b3e0411",
+    "submission_strategy/jfr/web/templates/planner.html": "a9429d03e79d6f66dc2241dc7fc5cf98afa11464f95f87981d75ca5b86bb1879",
+    "submission_strategy/jfr/web/templates/publications.html": "7a5f3a100fa855a89381fd267e643f17c7bf4f6d4883191f31da965c1e0b1826",
+    "submission_strategy/jfr/web/templates/recommend.html": "c34624a9072c856dff9327c491fb8c6e5282fc354a2833bc1e84f084c8a17035",
+    "submission_strategy/jfr/web/templates/research_chat.html": "3795c662d79b1387aeac81b068aa1d725cad1401025989490c47015c6a8fe7c0",
+    "submission_strategy/jfr/web/templates/research_graph.html": "52aee62853b9ce01b9ad85ae075f2bcdb38a54fa16554ea4256594ac927ddaa3",
+    "submission_strategy/jfr/web/templates/research_lab.html": "76afe2824587d5f5b9c2aa327f4a1d610a28a9ca0c7cfef167a252aff9fc7992",
+    "submission_strategy/jfr/web/templates/research_memory.html": "77db0ecfb325042e2744494a9044f60442c5a5b68be9461560e20f5dd6209867",
+    "submission_strategy/jfr/web/templates/research_notes.html": "6a567b847b2894382155f60c022095bb626fc366b2a5c5a03e58403beb52c403",
+    "submission_strategy/jfr/web/templates/research_paper_view.html": "95c2af7e4d215fefe8b54dd9e420d51081d752488c4b6e5b03ba94c1663ea269",
+    "submission_strategy/jfr/web/templates/research_scout.html": "11d3466bbe286bd0d829a1103ee4d2b05659d092e323165b1ccefd88a43821c5",
+    "submission_strategy/jfr/web/templates/research_search.html": "259621eeeb64f9adc0928f132e4f92fca43c673fb8a84403d523ff237661b400",
+    "submission_strategy/jfr/web/templates/research_style.html": "cf4257b9b621d1492892321eb8ae468261d21d4161661931ec71a3e8e3844601",
+    "submission_strategy/jfr/web/templates/research_upload.html": "82abcd14ccfada7eec9a5962680be7c77d7bfd620a607da275619b5b1e87dd8a",
+    "submission_strategy/jfr/web/templates/review.html": "683061bef2f29614c9d8441ffa5a983c5bfaa1ab1fa51d57a82050b6b2735d6b",
+    "submission_strategy/jfr/web/templates/submission_detail.html": "2feb01a34f308d977f09d3dec4fc42c19cc32437ec7fbab7d040e979c73839e4",
+    "submission_strategy/jfr/web/templates/submissions.html": "bdd21d29933b75d5f0713ec0747b8044cc739fa4c859874318b61f6fb008bddb",
+    "submission_strategy/jfr/web/templates/writing_projects.html": "e3d0d7028d9d45650787c1aef69e7f113b17cbeef9b03b0f3e843f7b17adfb16",
+    "submission_strategy/jfr/web/templates/writing_workspace.html": "ac98de5b4b9d2f5b77a18cef8b5dda53f393ba0f9a24d341509337a4b6b69d45",
+    "submission_strategy/jfr/web/static/app.css": "bd262b5c4e77f4b5f516ec30eb9210219e76548b0718b43c3b58423a2df681de",
+    "submission_strategy/jfr/web/static/display.js": "7f1dc4cdfd0b1d620dff5eaef8fbc9e0e1f9ba8e987b7f8d51c1f1a1a13538f1",
+    "submission_strategy/jfr/web/static/display_bubbles.js": "fb491142f0a3f6664d7650d8250b6b22c45b98f8e1b17cc0dc2f2bb268474daf",
+    "submission_strategy/jfr/web/static/equipment.css": "e6abcf96c87bc45559e3750ebc05a4402e90106fc1c7753e87bbe6f18fca0879",
+    "submission_strategy/jfr/web/static/knowledge.css": "caf7891531debe322a34208c8c7e777d83de5f6c6680dc2182a8769d68699084",
+    "submission_strategy/jfr/web/static/knowledge.js": "4a6dc3818fa3fe14f769a9d334e64f1d5b82b21b69e99952a786eb3a4a61d4d0",
+    "submission_strategy/jfr/web/static/library.js": "fe29c551e1f62e061871c47f651f03cf472378fd852744fb1010f9716889037a",
+    "submission_strategy/jfr/web/static/mentions.js": "8c1423ac4d4a6b6175093598a53859b17b0fbc1de2fe91d3f22aabf9d312b0e4",
+    "submission_strategy/jfr/web/static/project-assistant.css": "f97353916e38546df7cae4350095a41c0e256cf9fc44c47ab2f8354bd507270d",
+    "submission_strategy/jfr/web/static/project-assistant.d.ts": "2254ecf9ad4a6ea192a7d9da0d94fd772d2c9623e31c602e24e96928cfb87cf1",
+    "submission_strategy/jfr/web/static/project-assistant.js": "5a2fe406fcffdd206385cbb3844b6cf09172b65a6c53ec8418b3e3beae0dd81e",
+    "submission_strategy/jfr/web/static/review.js": "8a544555576697956ff1e413b1c5bde1c2197b7fba36d96d6ad37a674af25008",
+    "submission_strategy/jfr/web/static/scout.css": "72616792448220776890c63627a749e62c75146ff540db3010abc54eefef2ff2",
+    "submission_strategy/jfr/web/static/scout.js": "5723d06863d57d1eb106288fe98d45ce52ae1943d35983cb8ca0a4e116796a34",
+    "submission_strategy/jfr/web/static/submissions.css": "93dd4b92cef2e0c736d3f0909eab10381e22ce1a9dbca9099b5877146db02a39",
+    "submission_strategy/jfr/web/static/themes.css": "0bd76d796dcdbe050ff8720f0af68219ffd6603d13450e9679decd4cda16c928",
+    "submission_strategy/jfr/web/static/workspaces.css": "2e838d6d8fbdbcb4f26901632ed48b47a592c630771a8a81a3253be7e1767f07",
+    "submission_strategy/jfr/web/static/workspaces.js": "9947cfa3f80c9b2e63c5ea35045571bffbb6fc104365e9ed70d1611b5f537f9b",
+    "submission_strategy/jfr/web/static/writing_citations.js": "777a4d8ccad46c531f8e0d488e2cce2fb47f1e909a161b7a3575e5a9846d1fc2"
+  }
+}

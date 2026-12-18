@@ -1,0 +1,29 @@
+.manuscript-editor .CodeMirror {
+  height: 100%;
+  background: var(--surface);
+  color: var(--ink);
+  font: 1rem/1.72 var(--font-display);
+}
+.manuscript-editor .CodeMirror-lines { max-width: 86ch; padding: 1.5rem 1.25rem; margin: auto; }
+.manuscript-editor .CodeMirror-cursor { border-color: var(--ink); }
+.manuscript-editor .CodeMirror-activeline-background { background: var(--sunken); }
+.manuscript-editor .CodeMirror-selected { background: rgb(var(--c-data-400) / .3) !important; }
+.manuscript-editor .cm-header, .manuscript-editor .cm-link { color: var(--signal-ink); }
+.manuscript-editor .cm-comment, .manuscript-editor .cm-url { color: var(--data); font-family: var(--font-mono); }
+.manuscript-editor .cm-formatting, .manuscript-editor .CodeMirror-placeholder { color: var(--ink-muted); }
+ul.CodeMirror-hints {
+  width: min(27rem, 90vw);
+  background: var(--raised);
+  border-color: var(--line-firm);
+  font: .85rem/1.4 var(--font-sans);
+  z-index: 40;
+}
+li.CodeMirror-hint { padding: .5rem; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
+li.CodeMirror-hint-active { background: var(--signal-wash); color: var(--signal-ink); }
+.manuscript-preview { line-height: 1.7; overflow-wrap: anywhere; background: var(--raised); }
+.manuscript-preview :is(p, h1, h2, h3, ul, ol) { margin-bottom: .75rem; }
+.manuscript-preview :is(h1, h2, h3) { font-size: 1.25em; font-weight: 600; }
+.manuscript-preview :is(a, button) { color: var(--data); text-decoration: underline; }
+.manuscript-preview :is(pre, table, .katex-display) { max-width: 100%; overflow: auto; }
+.manuscript-preview ul { list-style: disc inside; }
+.manuscript-preview ol { list-style: decimal inside; }

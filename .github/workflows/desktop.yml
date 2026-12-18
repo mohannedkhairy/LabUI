@@ -1,0 +1,116 @@
+name: Desktop CI
+
+on:
+  push:
+    branches: [desktop, "release/desktop-*"]
+    paths:
+      - "engine/**"
+      - "frontend/**"
+      - "desktop/**"
+      - "submission_strategy/jfr/web/static/project-assistant.*"
+      - "tests/project_assistant.test.cjs"
+      - ".github/workflows/desktop.yml"
+  pull_request:
+    paths:
+      - "engine/**"
+      - "frontend/**"
+      - "desktop/**"
+      - "submission_strategy/jfr/web/static/project-assistant.*"
+      - "tests/project_assistant.test.cjs"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+
+jobs:
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - name: Engine tests (bundled SQLite + static sqlite-vec)
+        working-directory: engine
+        run: cargo test --workspace --locked
+
+  frontend:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: Test the shared Project Assistant dialog
+        run: node --test tests/project_assistant.test.cjs
+      - working-directory: frontend
+        run: pnpm test
+      - working-directory: frontend
+        run: pnpm build
+
+  bundle:
+    needs: [engine, frontend]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            engine
+            desktop
+      - name: Install Linux system deps
+        if: startsWith(matrix.os, 'ubuntu')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            libjavascriptcoregtk-4.1-dev build-essential curl wget file libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install frontend + desktop deps
+        run: |
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir desktop install --frozen-lockfile
+      # The Tauri beforeBuildCommand stages the release engine on each native runner.
+      - name: Build Tauri bundle
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          args: --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: labui-${{ matrix.target }}
+          path: |
+            desktop/target/${{ matrix.target }}/release/bundle/**
+          if-no-files-found: error

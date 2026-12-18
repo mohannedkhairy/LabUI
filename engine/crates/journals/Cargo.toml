@@ -1,0 +1,25 @@
+[package]
+name = "labui-journals"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+labui-core = { path = "../core" }
+labui-lab = { path = "../lab" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+fs2.workspace = true
+regex = "1"
+chrono = "0.4"
+base64 = "0.22"
+serde-pickle = "1.2"
+toml = "0.8"
+tokenizers = { version = "0.22", default-features = false, features = ["onig"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "download-binaries", "tls-rustls"] }
+ndarray = "0.17"

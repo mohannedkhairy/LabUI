@@ -1,0 +1,26 @@
+[package]
+name = "labui-chat"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+labui-core = { path = "../core" }
+rusqlite.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+fancy-regex = "0.14"
+pulldown-cmark = { version = "0.13", default-features = false }
+uuid = { version = "1", features = ["v4"] }
+async-stream = "0.3"
+futures-core = "0.3"
+futures-util = "0.3"
+tempfile = "3"
+sha2 = "0.10"
+
+[dev-dependencies]
+axum.workspace = true

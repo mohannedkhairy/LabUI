@@ -1,0 +1,19 @@
+# Example only. Do not install/start until all Python writers are stopped and
+# the user explicitly approves cutover. See docs/DESKTOP_RELEASE.md.
+[Unit]
+Description=LabUI Rust headless engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/labui-engine serve --host 127.0.0.1 --port 8770 --allow-writes
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

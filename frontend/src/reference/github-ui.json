@@ -1,0 +1,35 @@
+{
+  "repository": "https://github.com/mohannedkhairy/LabUI",
+  "branch": "main",
+  "commit": "4e97651c9b004ed5c4d8778bb35c7451b8527c40",
+  "fingerprints": {
+    "submission_strategy/jfr/web/templates/dashboard.html": "5faa1d0f1d97a1ff2e5c1d7e62d74b79a7ee833a7b66d17a3030c3b45d90750c",
+    "submission_strategy/jfr/web/templates/base.html": "6385e3ba36f6e984299df543174278cfe7b30478d2e115b7246615fffc591415",
+    "submission_strategy/jfr/web/app.py": "e98746c713fce9188e5bc1577f80b20eafbb4ceba87aa0f41fa2dded9a8d3b97"
+  },
+  "dashboard_sections": [
+    "Out for review",
+    "Research memory",
+    "Manuscripts",
+    "Conversations",
+    "Notes"
+  ],
+  "dashboard_focus": [
+    "Waiting on a journal",
+    "Most recent manuscript",
+    "Nothing in flight",
+    "A clean bench."
+  ],
+  "dashboard_counters": [
+    "Papers",
+    "Manuscripts",
+    "Submissions",
+    "Journals"
+  ],
+  "global_picker": [
+    "Generator",
+    "Refresh",
+    "No models found",
+    "Applies to chat."
+  ]
+}

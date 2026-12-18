@@ -1,0 +1,22 @@
+[package]
+name = "labui-retrieval"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+labui-core = { path = "../core" }
+rusqlite.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+fancy-regex = "0.14"
+unicode-normalization = "0.1"
+futures-util = "0.3"
+
+[dev-dependencies]
+axum.workspace = true
+tempfile = "3"

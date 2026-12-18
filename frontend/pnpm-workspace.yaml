@@ -1,0 +1,4 @@
+# pnpm 12 reads build-script approval here (the package.json "pnpm" field
+# is no longer read). esbuild's postinstall is required by Vite.
+allowBuilds:
+  esbuild: true

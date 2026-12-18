@@ -58,6 +58,7 @@ Local_Rag/rag/logs/*
 *.env
 *.pem
 *.key
+.credentials/
 *.log
 
 # Python installation uses the shared root requirements through setup.sh.
@@ -70,6 +71,7 @@ Local_Rag/rag/logs/*
 .mypy_cache/
 .coverage*
 htmlcov/
+*.tsbuildinfo
 
 # ── OS / editor cruft ────────────────────────────────────────────────────────
 .DS_Store
@@ -77,3 +79,14 @@ htmlcov/
 *.swp
 .idea/
 .vscode/
+
+# ── Desktop workstream (Rust engine / React frontend / Tauri shell) ─────────
+engine/target/
+desktop/target/
+desktop/gen/
+desktop/binaries/labui-engine-*
+frontend/dist/
+tests-parity/fixtures/
+tests-parity/out/
+# Generated, locally bundled PDF.js resources (see frontend/scripts).
+frontend/public/pdfjs/

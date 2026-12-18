@@ -1,0 +1,44 @@
+dialog.project-assistant {
+  color:var(--ink,CanvasText); background:var(--surface,Canvas); margin:auto;
+  width:min(640px,95vw); max-height:92dvh; padding:0; border-radius:16px;
+  border:1px solid var(--line,#8886); box-shadow:0 16px 60px #0003;
+  font:inherit; font-size:14px; line-height:1.5; overflow:hidden;
+}
+.project-assistant[open] { display:flex; flex-direction:column }
+.project-assistant::backdrop { background:#10182080 }
+.project-assistant header,.project-assistant footer,.project-assistant .pa-content { padding:14px 20px }
+.project-assistant header,.project-assistant footer { flex:none }
+.project-assistant .pa-content { overflow:auto; min-height:0; border-block:1px solid var(--line,#8886) }
+.project-assistant h2 { font-size:21px; font-weight:600; margin:0 0 10px }
+.project-assistant h3 { margin:18px 0 6px; font-weight:600 }
+.project-assistant p,.project-assistant small { font-size:13px; overflow-wrap:anywhere }
+.project-assistant .pa-question,.project-assistant pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; padding:12px; background:#8881; border-radius:8px; margin:6px 0 }
+.project-assistant pre { font-size:13px; max-height:220px; overflow:auto }
+.project-assistant summary { cursor:pointer; color:var(--signal-ink,currentColor); font-weight:500 }
+.project-assistant .pa-brief { margin-block:10px }
+.project-assistant .pa-row { padding:9px 0; border-top:1px solid var(--line,#8886); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px }
+.project-assistant .pa-row label,.project-assistant footer { display:flex; gap:10px; align-items:center }
+.project-assistant .pa-row details[open] { width:100%; min-width:0 }
+.project-assistant .pa-row label:has(input:disabled),.project-assistant small { opacity:.72 }
+.project-assistant input[type=checkbox] { accent-color:var(--signal-ink,#126958) }
+.project-assistant :focus-visible { outline:2px solid var(--signal-ink,#126958); outline-offset:2px }
+.project-assistant fieldset { border:none; padding:0; min-width:0; display:grid; gap:10px; margin:12px 0 }
+.project-assistant :is(select,textarea,input[type=search],button) { font:inherit; color:inherit; background:transparent; border:1px solid var(--line,#8886); border-radius:8px; padding:8px 10px }
+.project-assistant :is(select,textarea,input[type=search]) { width:100%; display:block; margin-top:4px }
+.project-assistant option { background:Canvas; color:CanvasText }
+.project-assistant button { cursor:pointer }
+.project-assistant button:disabled { cursor:default; opacity:.55 }
+.project-assistant button.pa-primary { color:var(--surface,white); background:var(--signal-ink,#126958); border-color:transparent }
+.project-assistant .pa-pins button { display:block; width:100%; text-align:left; font-size:13px; margin-bottom:4px; overflow-wrap:anywhere }
+.project-assistant .pa-status { margin:10px 20px 0 }
+.project-assistant footer { justify-content:flex-end }
+@media (max-width: 520px), (max-height: 560px) {
+  .project-assistant header,.project-assistant footer,.project-assistant .pa-content { padding:8px 12px }
+  .project-assistant .pa-status { margin:6px 12px 0 }
+  .project-assistant h2 { font-size:18px; margin-bottom:4px }
+  .project-assistant :is(select,textarea,input[type=search]) { font-size:16px }
+}
+@media (max-height: 420px) {
+  dialog.project-assistant { overflow:auto }
+  .project-assistant .pa-content { flex:none; overflow:visible }
+}

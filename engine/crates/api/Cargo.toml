@@ -1,0 +1,40 @@
+[package]
+name = "labui-api"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+labui-core = { path = "../core" }
+labui-retrieval = { path = "../retrieval" }
+labui-chat = { path = "../chat" }
+labui-ingest = { path = "../ingest" }
+labui-knowledge = { path = "../knowledge" }
+labui-writing = { path = "../writing" }
+labui-lab = { path = "../lab" }
+labui-scout = { path = "../scout" }
+labui-journals = { path = "../journals" }
+rusqlite.workspace = true
+axum.workspace = true
+tower-http.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+async-stream = "0.3"
+futures-core = "0.3"
+futures-util = "0.3"
+reqwest.workspace = true
+url = "2"
+chrono = "0.4"
+tempfile = "3"
+base64 = "0.22"
+unicode-casefold = "0.2"
+unicode-normalization = "0.1"
+regex = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

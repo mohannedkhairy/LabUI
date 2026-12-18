@@ -1,0 +1,510 @@
+[
+ {
+  "id": "bulk-nanobubbles",
+  "name": "Bulk nanobubbles",
+  "category": "System",
+  "aliases": [
+   "bulk nanobubble",
+   "bulk nanobubbles",
+   "ultrafine bubbles",
+   "ultra-fine bubbles"
+  ]
+ },
+ {
+  "id": "surface-nanobubbles",
+  "name": "Surface nanobubbles",
+  "category": "System",
+  "aliases": [
+   "surface nanobubble",
+   "surface nanobubbles",
+   "interfacial nanobubbles"
+  ]
+ },
+ {
+  "id": "carbon-dioxide",
+  "name": "Carbon dioxide / CO₂",
+  "category": "Gas & chemistry",
+  "aliases": [
+   "carbon dioxide",
+   "CO2",
+   "CO₂"
+  ]
+ },
+ {
+  "id": "oxygen",
+  "name": "Oxygen",
+  "category": "Gas & chemistry",
+  "aliases": [
+   "oxygen",
+   "O2 nanobubbles"
+  ]
+ },
+ {
+  "id": "ozone",
+  "name": "Ozone",
+  "category": "Gas & chemistry",
+  "aliases": [
+   "ozone",
+   "ozonation"
+  ]
+ },
+ {
+  "id": "hydrogen",
+  "name": "Hydrogen",
+  "category": "Gas & chemistry",
+  "aliases": [
+   "hydrogen nanobubbles",
+   "hydrogen bubbles",
+   "hydrogen-rich"
+  ]
+ },
+ {
+  "id": "nitrogen",
+  "name": "Nitrogen",
+  "category": "Gas & chemistry",
+  "aliases": [
+   "nitrogen",
+   "N2 nanobubbles"
+  ]
+ },
+ {
+  "id": "methane",
+  "name": "Methane",
+  "category": "Gas & chemistry",
+  "aliases": [
+   "methane"
+  ]
+ },
+ {
+  "id": "nacl",
+  "name": "Sodium chloride / NaCl",
+  "category": "Gas & chemistry",
+  "aliases": [
+   "sodium chloride",
+   "NaCl"
+  ]
+ },
+ {
+  "id": "electrolytes",
+  "name": "Electrolytes & ionic strength",
+  "category": "Gas & chemistry",
+  "aliases": [
+   "electrolyte",
+   "electrolytes",
+   "ionic strength",
+   "salinity"
+  ]
+ },
+ {
+  "id": "surfactants",
+  "name": "Surfactants",
+  "category": "Gas & chemistry",
+  "aliases": [
+   "surfactant",
+   "surfactants",
+   "sodium dodecyl sulfate",
+   "sodium dodecyl sulphate",
+   "sodium oleate"
+  ]
+ },
+ {
+  "id": "ph",
+  "name": "pH",
+  "category": "Conditions",
+  "aliases": [
+   "pH"
+  ]
+ },
+ {
+  "id": "temperature",
+  "name": "Temperature",
+  "category": "Conditions",
+  "aliases": [
+   "temperature",
+   "thermal effects"
+  ]
+ },
+ {
+  "id": "pressure",
+  "name": "Pressure",
+  "category": "Conditions",
+  "aliases": [
+   "pressure",
+   "depressurization",
+   "depressurisation"
+  ]
+ },
+ {
+  "id": "wettability",
+  "name": "Wettability & contact angle",
+  "category": "Conditions",
+  "aliases": [
+   "wettability",
+   "contact angle",
+   "contact angles"
+  ]
+ },
+ {
+  "id": "hydrophobicity",
+  "name": "Hydrophobicity",
+  "category": "Conditions",
+  "aliases": [
+   "hydrophobic",
+   "hydrophobicity",
+   "hydrophobic attraction"
+  ]
+ },
+ {
+  "id": "porous-media",
+  "name": "Porous media",
+  "category": "System",
+  "aliases": [
+   "porous media",
+   "porous medium",
+   "sandstone",
+   "micromodel",
+   "micromodels"
+  ]
+ },
+ {
+  "id": "stability",
+  "name": "Stability & lifetime",
+  "category": "Properties",
+  "aliases": [
+   "nanobubble stability",
+   "bubble stability",
+   "nanobubble lifetime",
+   "bubble lifetime",
+   "stability of nanobubbles",
+   "stability of bulk nanobubbles"
+  ]
+ },
+ {
+  "id": "zeta-potential",
+  "name": "Zeta potential",
+  "category": "Properties",
+  "aliases": [
+   "zeta potential",
+   "zeta-potential",
+   "ζ potential"
+  ]
+ },
+ {
+  "id": "surface-tension",
+  "name": "Surface tension",
+  "category": "Properties",
+  "aliases": [
+   "surface tension",
+   "interfacial tension"
+  ]
+ },
+ {
+  "id": "size-distribution",
+  "name": "Bubble size distribution",
+  "category": "Properties",
+  "aliases": [
+   "size distribution",
+   "size distributions",
+   "bubble diameter",
+   "bubble size",
+   "mean diameter"
+  ]
+ },
+ {
+  "id": "dissolved-gas",
+  "name": "Dissolved gas & supersaturation",
+  "category": "Properties",
+  "aliases": [
+   "dissolved gas",
+   "dissolved oxygen",
+   "supersaturation",
+   "gas saturation"
+  ]
+ },
+ {
+  "id": "mass-transfer",
+  "name": "Mass transfer",
+  "category": "Properties",
+  "aliases": [
+   "mass transfer",
+   "mass-transfer",
+   "gas transfer",
+   "oxygen transfer"
+  ]
+ },
+ {
+  "id": "radicals",
+  "name": "Reactive species & radicals",
+  "category": "Properties",
+  "aliases": [
+   "hydroxyl radical",
+   "hydroxyl radicals",
+   "reactive oxygen species",
+   "free radicals"
+  ]
+ },
+ {
+  "id": "nta",
+  "name": "Nanoparticle tracking analysis",
+  "category": "Characterization",
+  "aliases": [
+   "nanoparticle tracking analysis",
+   "nanoparticle-tracking analysis",
+   "NTA",
+   "NanoSight"
+  ]
+ },
+ {
+  "id": "dls",
+  "name": "Dynamic light scattering",
+  "category": "Characterization",
+  "aliases": [
+   "dynamic light scattering",
+   "DLS"
+  ]
+ },
+ {
+  "id": "afm",
+  "name": "Atomic force microscopy",
+  "category": "Characterization",
+  "aliases": [
+   "atomic force microscopy",
+   "atomic force microscope",
+   "AFM"
+  ]
+ },
+ {
+  "id": "cryo-tem",
+  "name": "Cryogenic electron microscopy",
+  "category": "Characterization",
+  "aliases": [
+   "cryo-TEM",
+   "cryogenic transmission electron microscopy",
+   "cryo electron microscopy"
+  ]
+ },
+ {
+  "id": "raman",
+  "name": "Raman spectroscopy",
+  "category": "Characterization",
+  "aliases": [
+   "Raman",
+   "Raman spectroscopy"
+  ]
+ },
+ {
+  "id": "electrophoresis",
+  "name": "Electrophoretic mobility",
+  "category": "Characterization",
+  "aliases": [
+   "electrophoretic mobility",
+   "electrophoresis"
+  ]
+ },
+ {
+  "id": "cavitation",
+  "name": "Hydrodynamic cavitation",
+  "category": "Generation",
+  "aliases": [
+   "hydrodynamic cavitation",
+   "Venturi",
+   "venturi tube"
+  ]
+ },
+ {
+  "id": "ultrasound",
+  "name": "Ultrasound & acoustic cavitation",
+  "category": "Generation",
+  "aliases": [
+   "ultrasound",
+   "ultrasonic",
+   "acoustic cavitation",
+   "sonication"
+  ]
+ },
+ {
+  "id": "membranes",
+  "name": "Membrane generation",
+  "category": "Generation",
+  "aliases": [
+   "ceramic membrane",
+   "porous membrane",
+   "membrane sparging",
+   "membrane system"
+  ]
+ },
+ {
+  "id": "electrolysis",
+  "name": "Electrolysis",
+  "category": "Generation",
+  "aliases": [
+   "electrolysis",
+   "electrolytic",
+   "electrochemical generation"
+  ]
+ },
+ {
+  "id": "solvent-exchange",
+  "name": "Solvent exchange",
+  "category": "Generation",
+  "aliases": [
+   "solvent exchange",
+   "ethanol-water exchange",
+   "solvent-exchange"
+  ]
+ },
+ {
+  "id": "pressure-cycling",
+  "name": "Pressure cycling",
+  "category": "Generation",
+  "aliases": [
+   "pressure cycling",
+   "pressure swing",
+   "pressure changes",
+   "repeated compression"
+  ]
+ },
+ {
+  "id": "microfluidics",
+  "name": "Microfluidics",
+  "category": "Generation",
+  "aliases": [
+   "microfluidic",
+   "microfluidics",
+   "microfluidic devices"
+  ]
+ },
+ {
+  "id": "molecular-dynamics",
+  "name": "Molecular dynamics",
+  "category": "Modeling",
+  "aliases": [
+   "molecular dynamics",
+   "molecular-dynamics"
+  ]
+ },
+ {
+  "id": "dlvo",
+  "name": "DLVO theory",
+  "category": "Modeling",
+  "aliases": [
+   "DLVO",
+   "Derjaguin-Landau-Verwey-Overbeek",
+   "extended DLVO"
+  ]
+ },
+ {
+  "id": "epstein-plesset",
+  "name": "Epstein–Plesset model",
+  "category": "Modeling",
+  "aliases": [
+   "Epstein-Plesset",
+   "Epstein Plesset"
+  ]
+ },
+ {
+  "id": "dynamic-equilibrium",
+  "name": "Dynamic equilibrium",
+  "category": "Modeling",
+  "aliases": [
+   "dynamic equilibrium",
+   "dynamic-equilibrium"
+  ]
+ },
+ {
+  "id": "contact-line-pinning",
+  "name": "Contact line pinning",
+  "category": "Modeling",
+  "aliases": [
+   "contact line pinning",
+   "contact-line pinning",
+   "pinned contact line"
+  ]
+ },
+ {
+  "id": "diffusive-shielding",
+  "name": "Diffusive shielding",
+  "category": "Modeling",
+  "aliases": [
+   "diffusive shielding",
+   "diffusion shielding"
+  ]
+ },
+ {
+  "id": "oil-recovery",
+  "name": "Enhanced oil recovery",
+  "category": "Applications",
+  "aliases": [
+   "enhanced oil recovery",
+   "oil recovery",
+   "EOR",
+   "waterflooding"
+  ]
+ },
+ {
+  "id": "flotation",
+  "name": "Flotation",
+  "category": "Applications",
+  "aliases": [
+   "flotation",
+   "froth flotation"
+  ]
+ },
+ {
+  "id": "water-treatment",
+  "name": "Water & wastewater treatment",
+  "category": "Applications",
+  "aliases": [
+   "water treatment",
+   "wastewater",
+   "waste water",
+   "groundwater remediation"
+  ]
+ },
+ {
+  "id": "disinfection",
+  "name": "Disinfection",
+  "category": "Applications",
+  "aliases": [
+   "disinfection",
+   "bacterial inactivation",
+   "sterilization"
+  ]
+ },
+ {
+  "id": "agriculture",
+  "name": "Agriculture & plant growth",
+  "category": "Applications",
+  "aliases": [
+   "seed germination",
+   "plant growth",
+   "irrigation",
+   "hydroponic",
+   "hydroponics"
+  ]
+ },
+ {
+  "id": "carbonation",
+  "name": "Carbonation & mineralization",
+  "category": "Applications",
+  "aliases": [
+   "carbonation",
+   "mineralization",
+   "mineralisation",
+   "carbon capture",
+   "CO2 sequestration"
+  ]
+ },
+ {
+  "id": "drug-delivery",
+  "name": "Drug delivery & imaging",
+  "category": "Applications",
+  "aliases": [
+   "drug delivery",
+   "ultrasound imaging",
+   "contrast agent",
+   "contrast agents",
+   "theranostic"
+  ]
+ }
+]

@@ -1,0 +1,21 @@
+[package]
+name = "labui-engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "labui-engine"
+path = "src/main.rs"
+
+[dependencies]
+labui-core = { path = "../core" }
+labui-api = { path = "../api" }
+labui-ingest = { path = "../ingest" }
+tokio.workspace = true
+axum.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+rand.workspace = true
