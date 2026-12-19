@@ -39,10 +39,16 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install psutil
       - if: runner.os == 'Windows'
-        run: python -m pip install pywinauto
+        run: python -m pip install pywinauto pillow
       - name: Retrieve original packages from Desktop CI
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download 50422432939 -n labui-${{ matrix.target }} -D packages
       - name: Install, start shell twice, check engine and cleanup
         run: python -u tools/verify_rc.py ${{ matrix.package }} ${{ matrix.digest }}
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: fresh-${{ matrix.package }}
+          path: wizard.png
+          retention-days: 1
