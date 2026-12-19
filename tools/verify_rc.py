@@ -73,6 +73,8 @@ for attempt in range(2):
                     time.sleep(3)
                     assert app.poll() is None and engines[0].is_running()
                     print(f"Launch {attempt+1}: desktop + engine + frontend OK")
+                    if kind == "dmg" and attempt == 1:
+                        sp.run(["screencapture", "-x", "desktop.png"], check=False)
                     break
             time.sleep(.25)
         else:
@@ -107,10 +109,29 @@ if kind != "dmg":
                 break
         print("Window controls:", names[:45])
         main.capture_as_image().save("wizard.png")
-        if not any("Dashboard" in text for text in names):
+        started = any("Dashboard" in text for text in names)
+        if not started:
             print("::warning::Review the captured client area; no accessible dashboard label")
         assert not any("Engine unreachable" in text for text in names)
         assert any(p.name().startswith("labui-engine") for p in shell.children())
     finally:
         if shell.poll() is None:
+            children = shell.children()
             shell.kill()
+            shell.wait(timeout=10)
+            for child in children:
+                if child.is_running() and child.name().startswith("labui-engine"):
+                    child.wait(timeout=15)
+    shell = psutil.Popen([str(desktop)], cwd=root)
+    try:
+        main = ui.window(title="LabUI", process=shell.pid)
+        main.wait("visible", timeout=30)
+        time.sleep(6)
+        main.capture_as_image().save("desktop.png")
+        names = [w.window_text() for w in main.wrapper_object().descendants() if w.window_text()]
+        print("Relaunch:", names[:35])
+        assert "Dashboard" in names
+    finally:
+        if shell.poll() is None:
+            shell.kill()
+    assert started, "The dashboard did not render after Start fresh. Compare wizard.png with desktop.png."

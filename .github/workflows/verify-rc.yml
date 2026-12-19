@@ -47,8 +47,10 @@ jobs:
       - name: Install, start shell twice, check engine and cleanup
         run: python -u tools/verify_rc.py ${{ matrix.package }} ${{ matrix.digest }}
       - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Windows'
+        if: always()
         with:
-          name: fresh-${{ matrix.package }}
-          path: wizard.png
+          name: capture-${{ matrix.os }}-${{ matrix.package }}
+          path: |
+            wizard.png
+            desktop.png
           retention-days: 1
