@@ -170,6 +170,7 @@ mod tests {
         let conn = labui_core::db::open_rw(&cfg.rag_data_dir().join("memory.db")).unwrap();
         conn.execute_batch("CREATE TABLE memories(memory_id TEXT, content TEXT, memory_type TEXT, importance REAL, source_query TEXT, created_at REAL, access_count INTEGER);
             INSERT INTO memories VALUES('fixture','A retained finding.','finding',0.7,'Fixture?',1,0);").unwrap();
+        drop(conn);
         let conn = labui_core::db::open_rw(&cfg.rag_db_path()).unwrap();
         conn.execute_batch("CREATE TABLE papers(paper_id TEXT); CREATE TABLE chunks(chunk_id TEXT);
             INSERT INTO papers VALUES('fixture'); INSERT INTO chunks VALUES('one'),('two');").unwrap();
