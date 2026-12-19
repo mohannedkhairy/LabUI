@@ -1,0 +1,74 @@
+name: Apple silicon RC1 installer check
+on:
+  push:
+    branches: [fix/apple-silicon-bundle]
+    paths:
+      - desktop/scripts/package-macos-arm64.sh
+      - .github/workflows/verify-apple-silicon.yml
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check the original public disk image and signature
+        run: |
+          curl --retry 3 -fLsS -o original.dmg https://github.com/mohannedkhairy/LabUI/releases/download/v0.1.0-rc.1/LabUI_0.1.0_aarch64.dmg
+          echo '0dc52ebf648ae136f5521c2b0b9a8b984f227f710e3b1d5e765238742c895f9c  original.dmg' | shasum -a 256 -c -
+          hdiutil verify original.dmg
+          hdiutil attach -readonly -nobrowse -mountpoint "$PWD/mounted" original.dmg
+          ditto mounted/LabUI.app original/LabUI.app
+          hdiutil detach "$PWD/mounted"
+          codesign -dv --verbose=4 original/LabUI.app || true
+          codesign --verify --deep --strict --verbose=4 original/LabUI.app || true
+          spctl -a -t exec -vv original/LabUI.app || true
+      - name: Seal nested code and app resources, then package
+        run: bash desktop/scripts/package-macos-arm64.sh original/LabUI.app LabUI_0.1.0_aarch64_r2.dmg
+      - name: Verify the installed copy and report distribution status
+        run: |
+          hdiutil attach -readonly -nobrowse -mountpoint "$PWD/mounted" LabUI_0.1.0_aarch64_r2.dmg
+          mkdir -p "$HOME/Applications"
+          app="$HOME/Applications/LabUI.app"
+          ditto mounted/LabUI.app "$app"
+          hdiutil detach "$PWD/mounted"
+          codesign -dv --verbose=4 "$app"
+          codesign --verify --deep --strict --verbose=4 "$app"
+          codesign --verify --strict "$app/Contents/MacOS/labui-engine"
+          codesign --verify --strict "$app/Contents/Resources/onnxruntime/libonnxruntime.dylib"
+          diff -qr original/LabUI.app/Contents/Resources/spa "$app/Contents/Resources/spa"
+          spctl -a -t exec -vv "$app" || echo "::warning::Developer ID signing and notarization are still required for trusted distribution."
+      - name: Open the installed app using Launch Services
+        run: |
+          mkdir -p "$HOME/.config/labui-desktop" "$HOME/Test Library"
+          echo "{\"adopted\":true,\"standalone\":true,\"allow_writes\":true,\"data_dir\":\"$HOME/Test Library\"}" > "$HOME/.config/labui-desktop/config.json"
+          open "$HOME/Applications/LabUI.app"
+          python3 - <<'PY'
+          import ctypes, pathlib, subprocess, time, urllib.request
+          app = pathlib.Path.home() / 'Applications/LabUI.app/Contents'
+          assert ctypes.CDLL(str(app / 'Resources/onnxruntime/libonnxruntime.dylib')).OrtGetApiBase()
+          for i in range(60):
+              pid = subprocess.run(['pgrep','-x','labui-engine'], capture_output=True, text=True).stdout.strip()
+              if pid:
+                  output = subprocess.run(['lsof','-a','-p',pid,'-iTCP','-sTCP:LISTEN','-Fn','-P','-n'], capture_output=True, text=True).stdout
+                  hosts = [line[1:] for line in output.splitlines() if line.startswith('n127.0.0.1:')]
+                  if hosts:
+                      assert b'id="root"' in urllib.request.urlopen('http://'+hosts[0]+'/', timeout=5).read()
+                      break
+              time.sleep(.5)
+          else:
+              raise RuntimeError('LabUI engine failed to start')
+          time.sleep(5)
+          subprocess.run(['pgrep','-x','labui-desktop'],check=True)
+          subprocess.run(['screencapture','-x','dashboard.png'],check=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LabUI-Apple-silicon-r2
+          path: |
+            LabUI_0.1.0_aarch64_r2.dmg
+            dashboard.png
+          if-no-files-found: error
