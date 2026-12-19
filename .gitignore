@@ -85,6 +85,8 @@ engine/target/
 desktop/target/
 desktop/gen/
 desktop/binaries/labui-engine-*
+desktop/binaries/onnxruntime/*
+!desktop/binaries/onnxruntime/.gitkeep
 frontend/dist/
 tests-parity/fixtures/
 tests-parity/out/

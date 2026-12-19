@@ -16,8 +16,8 @@ tracing.workspace = true
 reqwest.workspace = true
 md-5 = "0.10"
 mupdf = "0.8"
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "download-binaries", "tls-rustls"] }
-oar-ocr = { version = "0.11.2", default-features = false, features = ["download-binaries", "simd"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic"] }
+oar-ocr = { version = "0.11.2", default-features = false, features = ["simd"] }
 ndarray = "0.17"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 fancy-regex = "0.14"

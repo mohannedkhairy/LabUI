@@ -28,7 +28,8 @@
     "resources": {
       "../frontend/dist/": "spa/",
       "../Local_Rag/rag/skills/nanobubble-paper-writer/SKILL.md": "writing-standards/nanobubble-paper-writer/SKILL.md",
-      "../Local_Rag/rag/skills/nanobubble-paper-writer/references/": "writing-standards/nanobubble-paper-writer/references/"
+      "../Local_Rag/rag/skills/nanobubble-paper-writer/references/": "writing-standards/nanobubble-paper-writer/references/",
+      "binaries/onnxruntime/": "onnxruntime/"
     },
     "icon": [
       "icons/32x32.png",

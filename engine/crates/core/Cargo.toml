@@ -15,7 +15,7 @@ serde.workspace = true
 serde_json.workspace = true
 tempfile = "3"
 sha2 = "0.10"
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "download-binaries", "tls-rustls"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic"] }
 
 [build-dependencies]
 cc = "1"

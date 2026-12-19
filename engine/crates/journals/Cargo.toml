@@ -21,5 +21,5 @@ base64 = "0.22"
 serde-pickle = "1.2"
 toml = "0.8"
 tokenizers = { version = "0.22", default-features = false, features = ["onig"] }
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "download-binaries", "tls-rustls"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic"] }
 ndarray = "0.17"

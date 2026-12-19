@@ -205,6 +205,14 @@ fn spa_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Err("The LabUI interface is missing from this installation.".into())
 }
 
+fn ort_runtime_path(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let dir = app.path().resource_dir().ok()?.join("onnxruntime");
+    ["onnxruntime.dll", "libonnxruntime.dylib", "libonnxruntime.so"]
+        .into_iter()
+        .map(|name| dir.join(name))
+        .find(|path| path.is_file())
+}
+
 fn random_token() -> String {
     rand::rng()
         .sample_iter(&rand::distr::Alphanumeric)
@@ -281,6 +289,11 @@ fn spawn_engine(app: &tauri::AppHandle, cfg: &ShellConfig) -> Result<(u16, Strin
         && PathBuf::from(&cfg.data_dir) == fresh_data_dir(app);
     if cfg.allow_writes && (independent_library || !python_service_active()) {
         cmd.arg("--allow-writes");
+    }
+    if std::env::var_os("ORT_DYLIB_PATH").is_none() {
+        if let Some(path) = ort_runtime_path(app) {
+            cmd.env("ORT_DYLIB_PATH", path);
+        }
     }
     let mut child = cmd.spawn().map_err(|e| format!("Cannot launch LabUI engine: {e}"))?;
     let Some(port) = connect_child(&mut child, &token) else {
