@@ -16,11 +16,14 @@ kind, digest = sys.argv[1:]
 installer, = [p.resolve() for p in (Path("packages") / kind).glob("LabUI*") if p.is_file()]
 assert hashlib.sha256(installer.read_bytes()).hexdigest() == digest
 print("Verified", installer.name)
-root = Path(tempfile.mkdtemp(prefix="LabUI Test "))
+root = Path(tempfile.mkdtemp(prefix="LabUI Test ")).resolve()
 if kind == "dmg":
     mount = root / "disk"
     sp.run(["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, installer], check=True)
-    app = root / "LabUI.app"
+    # Use a real install path. macOS /var is a symlink, which Tauri
+    # intentionally refuses when locating bundled resources.
+    app = Path.home() / "Applications/LabUI.app"
+    app.parent.mkdir(exist_ok=True)
     sp.run(["ditto", mount / "LabUI.app", app], check=True)
     sp.run(["hdiutil", "detach", mount], check=True)
     bins = app / "Contents/MacOS"
@@ -80,3 +83,23 @@ for attempt in range(2):
             app.wait(timeout=10)
     engines[0].wait(timeout=15)
     print("Engine exited after shell shutdown")
+
+if kind != "dmg":
+    from pywinauto import Desktop
+    ui = Desktop(backend="uia")
+    shell = psutil.Popen([str(desktop)], cwd=root)
+    try:
+        setup = ui.window(title_re="LabUI .*Setup", process=shell.pid)
+        setup.wait("visible", timeout=30)
+        start = setup.child_window(title="Start fresh", control_type="Button")
+        start.wait("enabled", timeout=25)
+        start.invoke()
+        main = ui.window(title="LabUI", process=shell.pid)
+        main.wait("visible", timeout=30)
+        main.child_window(title="Engine ready", control_type="Text").wait("exists", timeout=20)
+        print("Wizard -> Start fresh -> Engine ready")
+        if (root / ".config/labui-desktop/config.json").exists():
+            print("::warning::Setup saved its config in the working directory, not the user profile.")
+    finally:
+        if shell.poll() is None:
+            shell.kill()
