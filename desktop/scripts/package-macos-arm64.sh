@@ -14,7 +14,7 @@ bundle="$stage/LabUI.app"
 engine="$bundle/Contents/MacOS/labui-engine"
 runtime="$bundle/Contents/Resources/onnxruntime/libonnxruntime.dylib"
 for bin in "$engine" "$runtime" "$bundle/Contents/MacOS/labui-desktop"; do
-  lipo -verify_arch arm64 "$bin"
+  lipo "$bin" -verify_arch arm64
 done
 for item in "$engine" "$runtime" "$bundle"; do
   info=$(codesign -dv --verbose=4 "$item" 2>&1 || true)
