@@ -1,0 +1,23 @@
+[package]
+name = "labui-scout"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+labui-lab = { path = "../lab" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+chrono = "0.4"
+regex = "1"
+sha2 = "0.10"
+unicode-normalization = "0.1"
+unicode-casefold = "0.2"
+html-escape = "0.2"
+percent-encoding = "2"
+quick-xml = { version = "0.42", features = ["serialize"] }

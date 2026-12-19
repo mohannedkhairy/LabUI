@@ -1,0 +1,12 @@
+[[permission]]
+identifier = "allow-library-setup"
+description = "Initialize a new library or adopt an existing library from the local wizard."
+commands.allow = ["setup_state", "setup_new", "setup_adopt", "ui_preferences_get"]
+
+[[permission]]
+identifier = "allow-library-window"
+description = "Use shell features from the main window connected to this launch's engine."
+commands.allow = [
+  "ui_preferences_get", "ui_preferences_set", "open_manuscript_link",
+  "setup_state", "settings_set", "update_check", "update_install", "finish_quit",
+]

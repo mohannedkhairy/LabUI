@@ -19,11 +19,20 @@ import sys
 import sqlite3
 import json
 
-# RAG paths
+# RAG paths — resolved through the RAG config so RAG_DATA_DIR (exported by the
+# launcher) is honored instead of a hardcoded Local_Rag/rag/data location.
 RAG_ROOT = Path(__file__).resolve().parents[2] / 'Local_Rag' / 'rag'
-RAG_DB_PATH = RAG_ROOT / 'data/rag.db'
-MEMORY_DB_PATH = RAG_ROOT / 'data/memory.db'
-GRAPH_DB_PATH = RAG_ROOT / 'data/graph.db'
+
+
+def _rag_config():
+    if str(RAG_ROOT) not in sys.path:
+        sys.path.insert(0, str(RAG_ROOT))
+    import config as rag_config
+    return rag_config
+
+
+def _rag_db_path() -> Path:
+    return Path(_rag_config().DB_PATH)
 
 # JFR paths
 JFR_DB_PATH = (Path(os.environ.get('JFR_DATA_DIR') or str(Path.home() / '.local' / 'share' / 'jfr')) / 'db.sqlite')
@@ -40,7 +49,8 @@ def search_rag(query: str, limit: int = 10) -> dict:
     Returns:
         dict with 'results' (list of dicts), 'total' count, and 'rag_status'
     """
-    if not RAG_DB_PATH.exists():
+    rag_db = _rag_db_path()
+    if not rag_db.exists():
         return {
             'error': 'RAG database not found',
             'rag_status': 'not_found',
@@ -58,7 +68,7 @@ def search_rag(query: str, limit: int = 10) -> dict:
     query_vec = embed_query(tok, emb, query)
     results = rag_search(query, query_vec, load_reranker(), top_k=limit)
 
-    rag_conn = sqlite3.connect(str(RAG_DB_PATH))
+    rag_conn = sqlite3.connect(rag_db.as_uri() + "?mode=rw", uri=True)
     try:
         papers_indexed = rag_conn.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
         chunks_indexed = rag_conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]

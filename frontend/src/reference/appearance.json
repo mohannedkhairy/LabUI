@@ -1,0 +1,112 @@
+{
+  "palettes": {
+    "bench": {
+      "label": "Bench",
+      "blurb": "Vermillion on warm paper",
+      "swatch": [
+        "#fbf8f3",
+        "#de4b2c",
+        "#0e7c6e",
+        "#141210"
+      ]
+    },
+    "sage": {
+      "label": "Sage",
+      "blurb": "Moss green on soft linen",
+      "swatch": [
+        "#f6fbf4",
+        "#3f7f52",
+        "#2a6f9e",
+        "#0e100c"
+      ]
+    },
+    "harbor": {
+      "label": "Harbor",
+      "blurb": "Ink blue on cool grey",
+      "swatch": [
+        "#f5faff",
+        "#2c64c9",
+        "#0e8174",
+        "#0b1015"
+      ]
+    },
+    "plum": {
+      "label": "Plum",
+      "blurb": "Violet on pale lilac-grey",
+      "swatch": [
+        "#faf8ff",
+        "#7b4bd0",
+        "#16827a",
+        "#100e13"
+      ]
+    },
+    "ochre": {
+      "label": "Ochre",
+      "blurb": "Amber on cream",
+      "swatch": [
+        "#fff8ec",
+        "#b8650f",
+        "#2a7064",
+        "#130f06"
+      ]
+    },
+    "graphite": {
+      "label": "Graphite",
+      "blurb": "Monochrome, pencil on paper",
+      "swatch": [
+        "#f7f9fc",
+        "#33373d",
+        "#3f6c8c",
+        "#0e0f11"
+      ]
+    }
+  },
+  "fonts": {
+    "editorial": {
+      "label": "Editorial",
+      "blurb": "Fraunces · Public Sans · JetBrains Mono",
+      "sans": "'Public Sans', system-ui, sans-serif",
+      "display": "'Fraunces', Georgia, serif",
+      "mono": "'JetBrains Mono', ui-monospace, monospace"
+    },
+    "system": {
+      "label": "System",
+      "blurb": "Your Mac's own fonts — SF Pro, New York, SF Mono",
+      "sans": "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif",
+      "display": "ui-serif, 'New York', 'Iowan Old Style', Georgia, serif",
+      "mono": "ui-monospace, 'SF Mono', Menlo, monospace"
+    },
+    "classic": {
+      "label": "Classic",
+      "blurb": "Source Serif · Inter · IBM Plex Mono",
+      "sans": "'Inter', system-ui, sans-serif",
+      "display": "'Source Serif 4', Georgia, serif",
+      "mono": "'IBM Plex Mono', ui-monospace, monospace"
+    },
+    "plex": {
+      "label": "Plex",
+      "blurb": "IBM Plex Serif · Sans · Mono — one engineered family",
+      "sans": "'IBM Plex Sans', system-ui, sans-serif",
+      "display": "'IBM Plex Serif', Georgia, serif",
+      "mono": "'IBM Plex Mono', ui-monospace, monospace"
+    },
+    "readable": {
+      "label": "Readable",
+      "blurb": "Literata · Atkinson Hyperlegible — built for legibility",
+      "sans": "'Atkinson Hyperlegible', system-ui, sans-serif",
+      "display": "'Literata', Georgia, serif",
+      "mono": "'IBM Plex Mono', ui-monospace, monospace"
+    },
+    "modern": {
+      "label": "Modern",
+      "blurb": "Space Grotesk · DM Sans · DM Mono",
+      "sans": "'DM Sans', system-ui, sans-serif",
+      "display": "'Space Grotesk', system-ui, sans-serif",
+      "mono": "'DM Mono', ui-monospace, monospace"
+    }
+  },
+  "defaults": {
+    "palette": "bench",
+    "font": "editorial"
+  }
+}

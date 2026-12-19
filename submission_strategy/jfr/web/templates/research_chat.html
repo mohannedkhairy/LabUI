@@ -9,11 +9,48 @@
   </button>
 {% endblock %}
 
+{% block head %}
+<link rel="stylesheet" href="/static/project-assistant.css">
+<style>
+  .chat-panels { min-width: 0; }
+  .chat-panels > * { min-width: 0; min-height: 0; }
+  .chat-controls { flex-wrap: wrap; }
+  .chat-controls select { max-width: 100%; min-width: 0; }
+  .chat-mobile-nav { display: none; }
+  #prompt { min-width: 0; }
+  #choose-project { max-width: 100%; overflow-wrap: anywhere; }
+  #project-bar[hidden], #send-btn.project-review svg { display: none; }
+  #send-btn.project-review::after { content: "Review"; }
+  #chat-main:has(#clear-project:not([hidden])) #example-queries { display: none; }
+  @media (max-width: 1023px) {
+    .chat-mobile-nav { display: flex; gap: 8px; margin-bottom: 12px; }
+    .chat-mobile-nav button { flex: 1; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+    .chat-mobile-nav button[aria-pressed="true"] { background: var(--signal-wash); color: var(--signal-ink); border-color: var(--signal); }
+    #chat-panels { display: block; height: calc(100dvh - 16rem); min-height: 320px; }
+    #chat-panels > * { display: none; height: 100%; width: 100%; }
+    .chat-panels[data-mobile-view="chat"] #chat-main,
+    .chat-panels[data-mobile-view="sessions"] #chat-sessions,
+    .chat-panels[data-mobile-view="sources"] #chat-sources { display: flex; }
+    .chat-controls { padding: 12px; gap: 8px; }
+    .chat-controls select { font-size: 16px; flex: 1 1 135px; }
+    #messages { padding: 16px; }
+    #empty-state { padding-top: 24px; padding-bottom: 24px; }
+    #prompt { font-size: 16px; }
+    #send-btn { min-width: 44px; min-height: 44px; }
+  }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="grid grid-cols-12 gap-5 h-[calc(100vh-13rem)]">
+<div class="chat-mobile-nav" role="group" aria-label="Chat panels">
+  <button type="button" data-chat-panel="chat" aria-controls="chat-main" aria-pressed="true" onclick="setChatPanel('chat')">Chat</button>
+  <button type="button" data-chat-panel="sessions" aria-controls="chat-sessions" aria-pressed="false" onclick="setChatPanel('sessions')">Sessions</button>
+  <button type="button" data-chat-panel="sources" aria-controls="chat-sources" aria-pressed="false" onclick="setChatPanel('sources')">Sources</button>
+</div>
+<div id="chat-panels" data-mobile-view="chat" class="chat-panels grid grid-cols-12 gap-5 h-[calc(100vh-13rem)]">
 
   <!-- ── Session sidebar ────────────────────────────────────── -->
-  <aside class="col-span-3 bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark overflow-hidden flex flex-col">
+  <aside id="chat-sessions" class="col-span-3 bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark overflow-hidden flex flex-col">
     <div class="px-4 py-3 border-b border-ink-200 dark:border-ink-800 flex items-center justify-between">
       <h3 class="font-semibold text-sm">Sessions</h3>
       <span id="session-count" class="text-[11px] text-ink-400 font-mono">—</span>
@@ -24,16 +61,16 @@
   </aside>
 
   <!-- ── Chat area ──────────────────────────────────────────── -->
-  <section class="col-span-6 bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark flex flex-col overflow-hidden">
+  <section id="chat-main" class="col-span-6 bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark flex flex-col overflow-hidden">
     <!-- Agent header -->
-    <div class="px-5 py-3 border-b border-ink-200 dark:border-ink-800 flex items-center gap-3">
+    <div class="chat-controls px-5 py-3 border-b border-ink-200 dark:border-ink-800 flex items-center gap-3">
       <select id="agent-select"
               class="bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
         <option value="">Loading agents…</option>
       </select>
       <select id="manuscript-select"
               class="bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
-        <option value="">No manuscript context</option>
+        <option value="">Link papers to…</option>
       </select>
       <select id="section-select" style="display:none"
               title="Which manuscript section — loads that section's measured targets from the writing standard"
@@ -52,14 +89,19 @@
       <span id="cite-status" class="text-[11px] text-ink-400"></span>
     </div>
 
+    <div class="flex flex-wrap items-center gap-2 px-5 py-2 text-xs" id="project-bar">
+      <button type="button" id="choose-project" class="rounded-lg border px-3 py-1.5" onclick="configureProject()">Project assistant</button>
+      <span id="project-status"></span>
+      <button type="button" id="clear-project" class="underline" hidden onclick="setProject(null)">Clear project</button>
+    </div>
     <!-- Messages -->
     <div id="messages" class="flex-1 overflow-y-auto scroll-thin px-6 py-5 space-y-5">
       <div id="empty-state" class="text-center text-ink-400 dark:text-ink-500 py-16">
         <svg class="w-12 h-12 mx-auto mb-3 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/>
         </svg>
-        <div class="text-sm">Ask anything about your <span class="paper-count"></span>indexed papers.</div>
-        <div class="text-xs mt-1">Answers are grounded in retrieved passages and cite paper IDs.</div>
+        <div class="text-sm" id="chat-intro">Ask anything about your <span class="paper-count"></span>indexed papers.</div>
+        <div class="text-xs mt-1" id="chat-hint">Answers are grounded in retrieved passages and cite paper IDs.</div>
         <div id="example-queries" class="mt-6 flex flex-wrap gap-2 justify-center max-w-xl mx-auto"></div>
       </div>
     </div>
@@ -76,17 +118,17 @@
         </button>
       </div>
       <div class="text-[10px] text-ink-400 mt-1.5 px-2">
-        Generator: <span class="font-mono" data-gen-label>gemma3:12b</span>
-        <span class="text-ink-300 ml-1">(switch in sidebar ↘)</span>
-        · Retrieval: SPECTER2 + BGE reranker
+        Model: <span class="font-mono" data-gen-label>Auto-selected</span>
+        <span class="text-ink-300 ml-1">(change in menu)</span>
       </div>
     </div>
   </section>
 
   <!-- ── Sources panel ──────────────────────────────────────── -->
-  <aside class="col-span-3 bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark overflow-hidden flex flex-col">
+  <aside id="chat-sources" class="col-span-3 bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark overflow-hidden flex flex-col">
     <div class="border-b border-ink-200 dark:border-ink-800">
       <h3 class="px-4 pt-3 pb-1 font-semibold text-sm">Sources</h3>
+      <div id="graph-scope" class="px-4 py-2 text-xs" hidden><span id="graph-scope-label"></span> <button type="button" onclick="clearGraphScope()" class="underline">Clear scope</button></div>
       <div class="flex gap-0 px-2">
         <button onclick="showSourceTab('papers')" id="tab-papers"
                 class="px-3 py-2 text-xs font-medium border-b-2 transition border-brand-500 text-brand-700 dark:text-brand-300">
@@ -123,6 +165,88 @@ let currentAgent = 'chat';
 let currentManuscriptId = '';
 let isStreaming = false;
 let lastChunks = [];
+let graphPaperScope = null;
+let graphScopeFailed = false;
+
+let project = null;
+let lastProjectAnswer = "";
+let initializing = true;
+let loadingSession = false;
+function setProject(choice) {
+  project = choice;
+  const choose = document.getElementById("choose-project");
+  document.getElementById("project-bar").hidden = !!graphPaperScope || graphScopeFailed;
+  choose.disabled = isStreaming || (!!currentSessionId && !project);
+  choose.textContent = project ? "Project assistant · " + (project.title || project.key) : "Project assistant";
+  document.getElementById("clear-project").hidden = !project || !!currentSessionId || isStreaming;
+  document.getElementById("project-status").textContent = project ? "Project only · review before sending" :
+    currentSessionId ? "Start a new chat to choose a project." : "";
+  const selector = document.getElementById("manuscript-select");
+  selector.disabled = !!project;
+  selector.value = currentManuscriptId = choice?.manuscript || "";
+  const send = document.getElementById("send-btn");
+  send.classList.toggle("project-review", !!project);
+  send.setAttribute("aria-label", project ? "Review project question" : "Send question");
+  document.getElementById("prompt").placeholder = project ? "Ask a question about this project…" : "Ask the literature… (Enter to send, Shift+Enter for newline)";
+  const intro = document.getElementById("chat-intro");
+  const hint = document.getElementById("chat-hint");
+  if (intro) intro.textContent = project ? (project.title || "Project assistant") : "Ask anything about your " + paperCountPrefix() + "indexed papers.";
+  if (hint) hint.textContent = project ? "Ask about your hypothesis, results or draft. Web search and global memory are off." : "Answers are grounded in retrieved passages and cite paper IDs.";
+}
+async function projectDialog(question, model) {
+  try {
+    const {openProject} = await import("/static/project-assistant.js");
+    return await openProject({current:project,locked:!!currentSessionId,question,
+      model:generationLabel(model || "the default model"), answer:lastProjectAnswer});
+  } catch (e) { toast("Could not open the project assistant. " + e.message); return null; }
+}
+async function configureProject() {
+  if (initializing || loadingSession || isStreaming || graphPaperScope || graphScopeFailed) return;
+  const result = await projectDialog();
+  if (!result) return;
+  setProject(result);
+  const prompt = document.getElementById("prompt");
+  if (result.starter && (!prompt.value.trim() || confirm("Replace the unsent question?"))) {
+    prompt.value = result.starter;
+    autoResize(prompt);
+  }
+  prompt.focus();
+}
+
+function clearGraphScope() {
+  graphPaperScope = null;
+  graphScopeFailed = false;
+  document.getElementById("project-bar").hidden = false;
+  document.getElementById('graph-scope').hidden = true;
+}
+
+async function loadGraphScope(params) {
+  if (!params.get('graph_node') && !params.getAll('paper_id').length) return;
+  const badge = document.getElementById('graph-scope');
+  badge.hidden = false;
+  try {
+    if (params.get('graph_node')) {
+      const scope = new URLSearchParams({id:params.get('graph_node')});
+      for (const key of ['q','year_from','year_to']) if(params.has('graph_'+key))scope.set(key,params.get('graph_'+key));
+      const response = await fetch('/api/rag/knowledge/node?'+scope);
+      if (!response.ok) throw new Error('The graph scope is no longer available. Return to the map or clear this scope.');
+      graphPaperScope = (await response.json()).paper_ids;
+    } else graphPaperScope = [...new Set(params.getAll('paper_id'))].slice(0,80);
+    if (!graphPaperScope?.length) throw new Error('No papers match this graph scope. Return to the map or clear this scope.');
+    document.getElementById('graph-scope-label').textContent = `Graph scope: ${graphPaperScope.length} library papers. Web and memory context excluded.`;
+  } catch (error) {
+    graphScopeFailed = true;
+    document.getElementById('graph-scope-label').textContent = error.message;
+  }
+}
+
+function setChatPanel(panel) {
+  if (!['chat', 'sessions', 'sources'].includes(panel)) return;
+  document.getElementById('chat-panels').dataset.mobileView = panel;
+  document.querySelectorAll('[data-chat-panel]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.chatPanel === panel));
+  });
+}
 
 // ── Indexed paper count (live, from /api/rag/status) ──────────
 let paperCount = null;
@@ -142,19 +266,25 @@ async function loadPaperCount() {
 }
 
 // ── Init ──────────────────────────────────────────────────────
-document.addEventListener('DOMContentLoaded', () => {
-  loadAgents();
-  loadSessions();
+document.addEventListener('DOMContentLoaded', async () => {
+  await loadAgents();
+  await loadSessions();
   loadManuscripts();
   loadPaperCount();
   renderExamples();
   // Seed query via ?q=… (used by the graph "Ask LLM" action)
-  const seed = new URLSearchParams(location.search).get('q');
+  const params = new URLSearchParams(location.search);
+  const session = params.get('session');
+  if (session) { await loadSession(session); initializing = false; return; }
+  await loadGraphScope(params);
+  setProject(!graphPaperScope && !graphScopeFailed && params.get("project") ? {key:params.get("project")} : null);
+  initializing = false;
+  const seed = params.get('q');
   if (seed) {
     document.getElementById('prompt').value = seed;
     autoResize(document.getElementById('prompt'));
     // Defer one tick so the empty state element is in the DOM.
-    setTimeout(() => sendQuery(), 30);
+    if (!graphScopeFailed && !params.has("project")) setTimeout(() => sendQuery(), 30);
   }
 });
 
@@ -170,6 +300,11 @@ async function loadAgents() {
       o.value = id; o.textContent = (cfg.icon || '') + ' ' + (cfg.name || id);
       if (id === 'chat') o.selected = true;
       sel.appendChild(o);
+    }
+    const requested = new URLSearchParams(location.search).get('agent');
+    if (requested && Object.prototype.hasOwnProperty.call(agents, requested)) {
+      currentAgent = requested;
+      sel.value = requested;
     }
     sel.onchange = () => { currentAgent = sel.value; syncSectionSelect(agents); };
     await loadSections();
@@ -248,13 +383,22 @@ async function loadSessions() {
 }
 
 async function loadSession(id) {
-  if (!id) return;
-  if (isStreaming) { return; }
+  if (!id || isStreaming || loadingSession) return;
+  loadingSession = true;
   try {
     const r = await fetch('/api/rag/sessions/' + encodeURIComponent(id));
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
+    clearGraphScope();
     currentSessionId = id;
+    setProject(data.project_key ? {key:data.project_key} : null);
+    lastProjectAnswer = project ? [...(data.turns || [])].reverse().find(t=>t.role==="assistant")?.content || "" : "";
+    if (data.agent_id && [...document.getElementById('agent-select').options].some(option => option.value === data.agent_id)) {
+      currentAgent = data.agent_id;
+      const selector = document.getElementById('agent-select');
+      selector.value = currentAgent;
+      selector.dispatchEvent(new Event('change'));
+    }
     lastChunks = [];
     const msgs = document.getElementById('messages');
     msgs.innerHTML = '';
@@ -279,8 +423,11 @@ async function loadSession(id) {
     // persist with the conversation (click a turn's "Sources" button for others).
     if (lastSources || lastWeb) showTurnSources(lastSources || [], lastWeb || []);
     loadSessions();
+    setChatPanel('chat');
   } catch (e) {
     toast('Failed to load session: ' + e.message);
+  } finally {
+    loadingSession = false;
   }
 }
 
@@ -292,14 +439,20 @@ async function deleteSession(id) {
 }
 
 function newChat() {
+  if (initializing || loadingSession || isStreaming) return;
+  clearGraphScope();
+  setChatPanel('chat');
   currentSessionId = null;
+  setProject(null);
+  lastProjectAnswer = "";
   lastChunks = [];
   document.getElementById('messages').innerHTML = `
     <div id="empty-state" class="text-center text-ink-400 dark:text-ink-500 py-16">
       <svg class="w-12 h-12 mx-auto mb-3 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/>
       </svg>
-      <div class="text-sm">Ask anything about your ${paperCountPrefix()}indexed papers.</div>
+      <div class="text-sm" id="chat-intro">Ask anything about your ${paperCountPrefix()}indexed papers.</div>
+      <div class="text-xs mt-1" id="chat-hint">Answers are grounded in retrieved passages and cite paper IDs.</div>
       <div id="example-queries" class="mt-6 flex flex-wrap gap-2 justify-center max-w-xl mx-auto"></div>
     </div>`;
   document.getElementById('sources-list').innerHTML = '<div class="text-ink-400 text-center py-8 text-xs">Sources will appear here when you ask a question.</div>';
@@ -357,11 +510,20 @@ function handleKey(e) {
 
 // ── Send + stream ─────────────────────────────────────────────
 async function sendQuery() {
-  if (isStreaming) return;
+  if (initializing || loadingSession || isStreaming) return;
   const input = document.getElementById('prompt');
   const query = input.value.trim();
   if (!query) return;
+  if (graphScopeFailed) return;
 
+  let reviewed;
+  const model = (typeof getActiveModel === "function" ? getActiveModel() : "") || undefined;
+  if (project) {
+    const choice = await projectDialog(query, model);
+    if (!choice) return;
+    setProject(choice);
+    reviewed = {key:choice.key, parts:choice.parts, revision:choice.revision, section:choice.section};
+  }
   // Clear empty state
   const es = document.getElementById('empty-state');
   if (es) es.remove();
@@ -373,14 +535,19 @@ async function sendQuery() {
   const assistantEl = addMessage('assistant', '', true, true);
 
   isStreaming = true;
+  document.getElementById("choose-project").disabled = true;
+  document.getElementById("clear-project").hidden = true;
   document.getElementById('send-btn').disabled = true;
 
   const body = {
     query,
+    project: reviewed,
     agent: currentAgent,
     session_id: currentSessionId,
+    selected_paper_ids: graphPaperScope || undefined,
+    library_only: !!graphPaperScope,
     top_k: parseInt((document.getElementById('topk-select') || {}).value, 10) || 10,
-    gen_model: (typeof getActiveModel === 'function' ? getActiveModel() : null) || undefined,
+    gen_model: model,
     section: (document.getElementById('section-select') || {}).value || undefined,
   };
 
@@ -389,7 +556,17 @@ async function sendQuery() {
   try {
     await streamSSE('/api/rag/query', body, {
       session: (d) => { currentSessionId = d.session_id; if (d.is_new) loadSessions(); },
-      papers: (d) => { lastChunks = d.papers || []; turnSources = d.papers || []; renderSources(d.papers || []); },
+      papers: (d) => {
+        lastChunks = turnSources = d.papers || [];
+        renderSources(turnSources);
+        if (d.rerank_warning) {
+          const warning = document.createElement('div');
+          warning.setAttribute('role', 'status');
+          warning.className = 'mb-2 text-sm text-amber-700 dark:text-amber-300';
+          warning.textContent = d.rerank_warning;
+          assistantEl.querySelector('.md-body').before(warning);
+        }
+      },
       token: (d) => {
         collected += d.text;
         assistantEl.querySelector('.md-body').innerHTML = renderMd(collected);
@@ -401,21 +578,28 @@ async function sendQuery() {
         if (d.answer) collected = d.answer;
         assistantEl.querySelector('.md-body').innerHTML = renderMd(collected);
         const status = document.getElementById('cite-status');
-        status.textContent = d.citations_ok ? '✓ citations verified' : '⚠ unverified citations';
+        status.textContent = !d.citations_ok ? '⚠ unverified citations' :
+          project && !turnSources.length ? 'Project text only' : '✓ citation numbers checked';
         status.className = 'text-[11px] ' + (d.citations_ok ? 'text-emerald-500' : 'text-amber-500');
+        if (project) lastProjectAnswer = collected;
         addAnswerActions(assistantEl, query, collected);
         addTurnSourcesButton(assistantEl, turnSources, turnWeb);
       },
       memories: (d) => { /* could show in a memories drawer */ },
       web_results: (d) => { const w = Array.isArray(d) ? d : (d.results || []); turnWeb = w; renderWeb(w); },
       error: (d) => {
+        if (!input.value) input.value = query;
         assistantEl.querySelector('.md-body').innerHTML = `<div class="text-red-500 text-sm">Error: ${escapeHtml(d.message)}</div>`;
       },
     });
   } catch (e) {
-    assistantEl.querySelector('.md-body').innerHTML = `<div class="text-red-500 text-sm">Network error: ${escapeHtml(e.message)}</div>`;
+    if (!input.value) input.value = query;
+    assistantEl.querySelector('.md-body').innerHTML = `<div class="text-red-500 text-sm">Request error: ${escapeHtml(e.message)}</div>`;
   } finally {
     isStreaming = false;
+    document.getElementById("choose-project").disabled = !!currentSessionId && !project;
+    document.getElementById("clear-project").hidden = !project || !!currentSessionId;
+    if (!project && currentSessionId) document.getElementById("project-status").textContent = "Start a new chat to choose a project.";
     document.getElementById('send-btn').disabled = false;
     assistantEl.querySelector('.streaming-dot')?.remove();
   }
@@ -425,7 +609,10 @@ async function streamSSE(url, body, handlers) {
   const resp = await fetch(url, {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   });
-  if (!resp.ok) throw new Error(resp.statusText);
+  if (!resp.ok) {
+    const data = await resp.json().catch(() => ({}));
+    throw new Error(typeof data.detail === "string" ? data.detail : resp.statusText);
+  }
   const reader = resp.body.getReader();
   const dec = new TextDecoder();
   let buf = '', curEvent = null;
@@ -435,13 +622,20 @@ async function streamSSE(url, body, handlers) {
     buf += dec.decode(value, {stream: true});
     const lines = buf.split('\n'); buf = lines.pop() ?? '';
     for (const line of lines) {
-      if (line.startsWith('event: '))      curEvent = line.slice(7).trim();
-      else if (line.startsWith('data: ') && curEvent) {
-        try { if (handlers[curEvent]) handlers[curEvent](JSON.parse(line.slice(6))); } catch (e) {}
+      if (line.startsWith('event:')) curEvent = line.slice(6).trim();
+      else if (line.startsWith('data:') && curEvent) {
+        const event = curEvent;
         curEvent = null;
+        if (!Object.hasOwn(handlers, event)) continue;
+        const data = JSON.parse(line.slice(5));
+        if (event === "done" && (typeof data?.answer !== "string" || !data.answer.trim()))
+          throw new Error("Chat ended without a usable answer.");
+        handlers[event](data);
+        if (event === "done" || event === "error") return;
       }
     }
   }
+  throw new Error("Chat connection ended early. The answer is incomplete.");
 }
 
 // ── Messages ──────────────────────────────────────────────────
@@ -528,7 +722,7 @@ function addTurnSourcesButton(assistantEl, sources, web) {
   const btn = document.createElement('button');
   btn.className = 'turn-sources-btn text-[11px] bg-ink-100 dark:bg-ink-800 hover:bg-brand-100 dark:hover:bg-brand-950 text-ink-600 dark:text-ink-300 px-2.5 py-1 rounded-md';
   btn.textContent = `📎 Sources${n ? ' ' + n : ''}${m ? ' · Web ' + m : ''}`;
-  btn.onclick = () => { showTurnSources(sources, web); showSourceTab(n >= m ? 'papers' : 'web'); };
+  btn.onclick = () => { showTurnSources(sources, web); showSourceTab(n >= m ? 'papers' : 'web'); setChatPanel('sources'); };
   bar.appendChild(btn);
 }
 

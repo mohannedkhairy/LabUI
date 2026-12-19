@@ -1,0 +1,35 @@
+dialog.journal-editor {
+  color:var(--ink,CanvasText); background:var(--surface,Canvas); margin:auto;
+  width:min(660px,95vw); padding:0; border-radius:16px; overflow:hidden;
+  border:1px solid var(--line,#8886); box-shadow:0 16px 60px #0003;
+  font:inherit; font-size:14px; line-height:1.5;
+}
+.journal-editor::backdrop { background:#10182080 }
+.journal-editor form { display:flex; flex-direction:column; max-height:90dvh; margin:0 }
+.journal-editor header,.journal-editor footer { padding:14px 20px; flex:none }
+.journal-editor h2 { font-size:21px; font-weight:600; margin:0 }
+.journal-editor p,.journal-editor small { font-size:13px; overflow-wrap:anywhere }
+.journal-editor small { opacity:.78 }
+.journal-editor fieldset {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px;
+  min-width:0; min-height:0; margin:0; padding:16px 20px; overflow:auto;
+  border:none; border-block:1px solid var(--line,#8886)
+}
+.journal-editor .wide { grid-column:1/-1 }
+.journal-editor :is(input,textarea,select,button) {
+  font:inherit; color:inherit; background:transparent; padding:8px 10px;
+  border:1px solid var(--line,#8886); border-radius:8px;
+}
+.journal-editor :is(input,textarea,select) { display:block; width:100%; margin-top:4px }
+.journal-editor option { background:Canvas; color:CanvasText }
+.journal-editor [role=status]:not(:empty) { padding:10px 20px 0 }
+.journal-editor footer { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap }
+.journal-editor button { cursor:pointer }
+.journal-editor button[type=submit] { color:var(--surface,white); background:var(--signal-ink,#126958); border-color:transparent }
+.journal-editor button:disabled { opacity:.5; cursor:default }
+.journal-editor :focus-visible { outline:2px solid var(--signal-ink,#126958); outline-offset:2px }
+@media (max-width:520px) {
+  .journal-editor fieldset { grid-template-columns:minmax(0,1fr) }
+  .journal-editor :is(header,footer,fieldset) { padding:10px 12px }
+  .journal-editor :is(input,textarea,select) { font-size:16px }
+}

@@ -1,6 +1,7 @@
 """Corpus builder: fetches abstracts from CrossRef, OpenAlex, and RSS/Atom feeds."""
 
 import json
+import logging
 import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -10,7 +11,8 @@ import httpx
 
 CROSSREF_API = "https://api.crossref.org/works"
 OPENALEX_API = "https://api.openalex.org/works"
-UA = "jfr/0.1 (mailto:contact@example.com)"
+UA = "LabUI/1.0 (journal corpus retrieval)"
+log = logging.getLogger(__name__)
 
 
 def _cutoff_date(months: int) -> str:
@@ -35,6 +37,8 @@ def fetch_crossref_articles(
             params = {
                 "filter": f"issn:{issn},from-pub-date:{cutoff}",
                 "select": "DOI,title,abstract,published,author,subject",
+                "sort": "published",
+                "order": "desc",
                 "rows": per_page,
                 "cursor": cursor,
             }
@@ -70,23 +74,41 @@ def fetch_openalex_articles(
     months: int = 36,
     limit: int = 1000,
     progress_cb=None,
+    require_abstract: bool = True,
 ) -> list[dict]:
-    """Retrieve recent articles for a journal ISSN from OpenAlex."""
+    """Retrieve recent articles for a journal ISSN from OpenAlex.
+
+    With require_abstract=False, works without a deposited abstract are kept
+    with an empty abstract (title/keywords only). Some publishers (Elsevier
+    Energy, Geoenergy Science and Engineering, …) deposit almost no abstracts
+    to OpenAlex or CrossRef; for those journals a title-only top-up keeps the
+    recommendation corpus current instead of trickling.
+    """
     cutoff = _cutoff_date(months)
     articles = []
-    cursor = "*"
-    per_page = min(200, limit)
+    page = 1
+    per_page = min(100, limit)
 
     with httpx.Client(timeout=30, headers={"User-Agent": UA}) as client:
-        while len(articles) < limit:
+        while len(articles) < limit and page * per_page <= 10000:
+            filters = f"locations.source.issn:{issn},from_publication_date:{cutoff}"
+            if require_abstract:
+                filters += ",has_abstract:true"
             params = {
-                "filter": f"locations.source.issn:{issn},from_publication_date:{cutoff}",
+                "filter": filters,
                 "select": "doi,title,abstract_inverted_index,publication_date,keywords,concepts",
+                "sort": "publication_date:desc",
                 "per-page": per_page,
-                "cursor": cursor,
+                "page": page,
             }
-            resp = client.get(OPENALEX_API, params=params)
-            resp.raise_for_status()
+            try:
+                resp = client.get(OPENALEX_API, params=params)
+                resp.raise_for_status()
+            except httpx.HTTPError:
+                if not articles:
+                    raise
+                log.warning('OpenAlex stopped after %s usable articles for ISSN %s; retaining fetched pages', len(articles), issn)
+                break
             data = resp.json()
             results = data.get("results", [])
             if not results:
@@ -94,7 +116,9 @@ def fetch_openalex_articles(
             for r in results:
                 abstract = _reconstruct_abstract(r.get("abstract_inverted_index"))
                 if not abstract:
-                    continue
+                    if require_abstract or not r.get("title"):
+                        continue
+                    abstract = ""
                 articles.append({
                     "doi": _normalize_doi(r.get("doi")),
                     "title": r.get("title", ""),
@@ -103,14 +127,37 @@ def fetch_openalex_articles(
                     "keywords": [k.get("keyword", "") for k in (r.get("keywords") or [])],
                     "topics": [c.get("display_name", "") for c in (r.get("concepts") or [])[:5]],
                 })
-            meta = data.get("meta", {})
-            cursor = meta.get("next_cursor", "")
-            if not cursor:
+            if page * per_page >= data.get('meta', {}).get('count', float('inf')):
                 break
+            page += 1
             if progress_cb:
                 progress_cb(len(articles))
 
     return articles[:limit]
+
+
+def openalex_abstract_coverage(issn: str, months: int = 36) -> Optional[float]:
+    """Fraction of window works that carry a deposited abstract (0..1).
+
+    Two per-page=1 count probes; None when OpenAlex is unreachable or the
+    window is empty, so callers can skip the title-only top-up safely.
+    """
+    cutoff = _cutoff_date(months)
+    base = f"locations.source.issn:{issn},from_publication_date:{cutoff}"
+    try:
+        with httpx.Client(timeout=30, headers={"User-Agent": UA}) as client:
+            total = client.get(
+                OPENALEX_API, params={"filter": base, "per-page": 1}
+            ).json()["meta"]["count"]
+            if not total:
+                return None
+            with_abstract = client.get(
+                OPENALEX_API,
+                params={"filter": base + ",has_abstract:true", "per-page": 1},
+            ).json()["meta"]["count"]
+    except (httpx.HTTPError, KeyError, ValueError):
+        return None
+    return with_abstract / total
 
 
 def ingest_articles(
@@ -154,6 +201,21 @@ def ingest_articles(
             )
             if conn.execute("SELECT changes()").fetchone()[0]:
                 inserted += 1
+            elif a.get("doi") and a.get("abstract"):
+                # A title-only top-up row gains its abstract once the source
+                # deposits one; upgrade in place so it re-embeds with full text.
+                conn.execute(
+                    """UPDATE corpus_article SET abstract=?, keywords_json=?, topics_json=?,
+                       vector_id=NULL, embedding_model=NULL
+                       WHERE journal_id=? AND doi=? AND trim(COALESCE(abstract,''))=''""",
+                    (
+                        a["abstract"],
+                        json.dumps(a.get("keywords", [])),
+                        json.dumps(a.get("topics", [])),
+                        journal_id,
+                        a["doi"],
+                    ),
+                )
         except sqlite3.IntegrityError:
             pass
     conn.execute(
