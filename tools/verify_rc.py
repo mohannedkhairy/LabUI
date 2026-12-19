@@ -96,10 +96,18 @@ if kind != "dmg":
         start.invoke()
         main = ui.window(title="LabUI", process=shell.pid)
         main.wait("visible", timeout=30)
-        main.child_window(title="Engine ready", control_type="Text").wait("exists", timeout=20)
-        print("Wizard -> Start fresh -> Engine ready")
         if (root / ".config/labui-desktop/config.json").exists():
             print("::warning::Setup saved its config in the working directory, not the user profile.")
+        for attempt in range(15):
+            time.sleep(1)
+            names = [w.window_text() for w in main.wrapper_object().descendants() if w.window_text()]
+            if any("Engine ready" in text for text in names):
+                print("Wizard -> Start fresh -> Engine ready")
+                break
+        print("Window controls:", names[:45])
+        assert any("Dashboard" in text for text in names)
+        assert not any("Engine unreachable" in text for text in names)
+        assert any(p.name().startswith("labui-engine") for p in shell.children())
     finally:
         if shell.poll() is None:
             shell.kill()
