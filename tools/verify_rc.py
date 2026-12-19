@@ -12,6 +12,7 @@ from urllib.request import urlopen
 
 import psutil
 
+sys.stdout.reconfigure(errors="backslashreplace")
 kind, digest = sys.argv[1:]
 installer, = [p.resolve() for p in (Path("packages") / kind).glob("LabUI*") if p.is_file()]
 assert hashlib.sha256(installer.read_bytes()).hexdigest() == digest
@@ -101,7 +102,7 @@ if kind != "dmg":
         if (root / ".config/labui-desktop/config.json").exists():
             print("::warning::Setup saved its config in the working directory, not the user profile.")
         main.set_focus()
-        for attempt in range(12):
+        for attempt in range(30):
             time.sleep(1)
             names = [w.window_text() for w in main.wrapper_object().descendants() if w.window_text()]
             if any("Engine ready" in text for text in names):
@@ -127,6 +128,8 @@ if kind != "dmg":
         main = ui.window(title="LabUI", process=shell.pid)
         main.wait("visible", timeout=30)
         time.sleep(6)
+        main.set_focus()
+        time.sleep(1)
         main.capture_as_image().save("desktop.png")
         names = [w.window_text() for w in main.wrapper_object().descendants() if w.window_text()]
         print("Relaunch:", names[:35])
