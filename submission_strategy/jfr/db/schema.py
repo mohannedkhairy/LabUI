@@ -77,6 +77,11 @@ CREATE TABLE IF NOT EXISTS corpus_article (
     ingested_at     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_corpus_journal ON corpus_article(journal_id);
+-- Mirror complete rows, including original article IDs and vector references.
+CREATE TABLE IF NOT EXISTS journal_trash AS SELECT * FROM journal WHERE 0;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_trash_journal ON journal_trash(id);
+CREATE TABLE IF NOT EXISTS corpus_article_trash AS SELECT * FROM corpus_article WHERE 0;
+CREATE INDEX IF NOT EXISTS idx_trash_corpus ON corpus_article_trash(journal_id);
 CREATE INDEX IF NOT EXISTS idx_corpus_published ON corpus_article(published_date);
 
 CREATE TABLE IF NOT EXISTS submission (
@@ -91,6 +96,17 @@ CREATE TABLE IF NOT EXISTS submission (
 CREATE INDEX IF NOT EXISTS idx_sub_manuscript ON submission(manuscript_id);
 CREATE INDEX IF NOT EXISTS idx_sub_journal    ON submission(journal_id);
 CREATE INDEX IF NOT EXISTS idx_sub_state      ON submission(current_state);
+
+CREATE TABLE IF NOT EXISTS submission_correction (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    submission_id       TEXT NOT NULL REFERENCES submission(id),
+    transition_id       INTEGER NOT NULL REFERENCES submission_transition(id),
+    previous_to_state   TEXT NOT NULL,
+    corrected_to_state  TEXT NOT NULL,
+    audit_note          TEXT NOT NULL,
+    corrected_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sub_correction ON submission_correction(submission_id);
 
 CREATE TABLE IF NOT EXISTS submission_transition (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -248,12 +264,23 @@ def init_db(db_path: Path) -> sqlite3.Connection:
     conn.executescript(DDL)
     # Additive migrations preserve earlier submissions, review rounds, and keys.
     for table, additions in {
+        'manuscript': {
+            'authors_json': "TEXT NOT NULL DEFAULT '[]'",
+            'corresponding_author': "TEXT NOT NULL DEFAULT ''",
+            'target_journal': "TEXT NOT NULL DEFAULT ''",
+            'file_links_json': "TEXT NOT NULL DEFAULT '[]'",
+        },
         'submission': {
             'publication_date': 'TEXT', 'publication_doi': 'TEXT',
             'publication_url': 'TEXT', 'publication_pdf': 'TEXT', 'publication_pdf_name': 'TEXT',
+            'manuscript_number': "TEXT NOT NULL DEFAULT ''", 'revision_suffix': "TEXT NOT NULL DEFAULT ''",
         },
         'reviewer_comment': {'is_addressed': 'INTEGER NOT NULL DEFAULT 0'},
-        'submission_transition': {'occurred_on': 'TEXT'},
+        'submission_transition': {
+            'occurred_on': 'TEXT',
+            'date_estimated': 'INTEGER NOT NULL DEFAULT 0',
+            'rejection_reason': 'TEXT',
+        },
     }.items():
         existing = {row[1] for row in conn.execute(f'PRAGMA table_info({table})')}
         for name, definition in additions.items():

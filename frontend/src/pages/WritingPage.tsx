@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Editor } from "codemirror";
 import { SectionPhrases, insertFrame } from "../components/PhraseBank";
 import ManuscriptEditor from "../components/ManuscriptEditor";
+import ModuleIcon from "../components/ModuleIcon";
 import ManuscriptPreview, { type Follow } from "../components/ManuscriptPreview";
 import { citationKey, type Citation, type Reference } from "../lib/writingCitations";
 import { paperReaderHref } from "../lib/paperLinks";
@@ -430,9 +431,9 @@ export default function WritingPage({ follow }: { follow: Follow }) {
           </button>
           <button
             onClick={() => setShowPanel((v) => !v)}
-            className={`rounded border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700 ${!focus ? "xl:hidden" : ""}`}
+            className={`inline-flex items-center gap-1.5 rounded border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700 ${!focus ? "xl:hidden" : ""}`}
           >
-            {showPanel ? "Hide panel" : "Citations"}
+            {showPanel ? "Hide panel" : <><ModuleIcon name="Citations" size={14} />Citations</>}
           </button>
           <button
             onClick={saveDraft}
@@ -527,7 +528,7 @@ export default function WritingPage({ follow }: { follow: Follow }) {
           setShowPanel(false);
         }} />}
         <h3 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-neutral-400">
-          <span>Citations ({citations.data?.citations?.length ?? 0})</span>
+          <span className="inline-flex items-center gap-1.5"><ModuleIcon name="Citations" size={14} />Citations ({citations.data?.citations?.length ?? 0})</span>
           <button
             onClick={() => setShowPanel(false)}
             className={focus ? "" : "xl:hidden"}

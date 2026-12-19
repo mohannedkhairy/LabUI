@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { searchShortcut } from "../components/CommandPalette";
+import ModuleIcon from "../components/ModuleIcon";
 import { api } from "../api";
 import type { MouseEvent, ReactNode } from "react";
 import type { Manuscript, SessionSummary } from "../types";
@@ -31,6 +32,8 @@ const stateTone = (state: string) => state.includes("reject") ? "danger" : state
 // Greeting is intentionally not hardcoded to the original author's name.
 export function DashboardContent({ data: d, follow, openSearch, date = new Date() }: { data: DashboardData; follow: FollowLink; openSearch: () => void; date?: Date }) {
   const link = (href: string, content: ReactNode, className = "") => <a href={href} onClick={(e) => follow(e, href)} className={className}>{content}</a>;
+  const shortcut = (href: string, label: string, primary = false) =>
+    link(href, <><ModuleIcon name={href} size={14} />{label}</>, primary ? "home-toolbar home-signal" : "home-toolbar");
   const chip = (state: string) => <span className="home-chip" data-tone={stateTone(state)}>{state.replaceAll("_", " ")}</span>;
   const first = d.active_subs[0], manuscript = d.manuscripts.find(m => !m.is_published);
   const atJournal = (state: string) => ["submitted","under_review","resubmitted"].includes(state);
@@ -41,7 +44,7 @@ export function DashboardContent({ data: d, follow, openSearch, date = new Date(
       <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div><p className="settings-eyebrow !mt-0">Dashboard</p><h1 className="text-3xl leading-tight sm:text-4xl">{greeting(date.getHours())}</h1>
           <p className="settings-muted mt-2 text-sm">{date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} · {d.rag_paper_count} papers indexed · {d.in_progress_count} manuscript{d.in_progress_count === 1 ? "" : "s"} in progress · {d.published_count} published</p></div>
-        <div className="flex flex-wrap gap-2">{link("/research/upload", "Add papers", "home-toolbar")}{link("/write", "Open the bench", "home-toolbar home-signal")}</div>
+        <div className="flex flex-wrap gap-2">{shortcut("/research/upload", "Add papers")}{shortcut("/write", "Open the bench", true)}</div>
       </header>
       {!!d.warnings.length && <div role="alert" className="home-tile mb-5 text-sm" style={{ borderColor: "var(--warn)" }}>Some dashboard sections are unavailable. {d.warnings.join(" ")}</div>}
       <div className="space-y-5">
@@ -78,9 +81,9 @@ export function DashboardContent({ data: d, follow, openSearch, date = new Date(
             </a>)}
             <div className="home-tile col-span-2 flex flex-wrap items-center gap-2 !p-3 sm:col-span-4">
               <span className="home-eyebrow mr-1">Jump to</span>
-              {link("/research/chat", "Chat with papers", "home-toolbar")}{link("/write", "Write", "home-toolbar")}
-              {link("/research/style?tab=phrases", "Phrase bank", "home-toolbar")}{link("/research/graph", "Graph", "home-toolbar")}
-              <button className="home-toolbar ml-auto" aria-haspopup="dialog" onClick={openSearch}>Search everything <kbd>{searchShortcut}</kbd></button>
+              {shortcut("/research/chat", "Chat with papers")}{shortcut("/write", "Write")}
+              {shortcut("/research/style?tab=phrases", "Phrase bank")}{shortcut("/research/graph", "Graph")}
+              <button className="home-toolbar ml-auto" aria-haspopup="dialog" onClick={openSearch}><ModuleIcon name="Search" size={14} />Search everything <kbd>{searchShortcut}</kbd></button>
             </div>
           </div>
         </div>

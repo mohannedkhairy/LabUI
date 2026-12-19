@@ -4,8 +4,8 @@
 {% block subtitle %}{{ workspace.description if workspace is defined else 'Preparation, research, and writing' }}{% endblock %}
 {% block header_actions %}
   {% if workspace is defined and workspace.primary is defined %}
-  <a href="{{ workspace.secondary.href }}" class="toolbar-btn">{{ workspace.secondary.label }}</a>
-  <a href="{{ workspace.primary.href }}" class="toolbar-btn btn-signal">{{ workspace.primary.label }}</a>
+  <a href="{{ workspace.secondary.href }}" class="toolbar-btn">{{ module_icon(workspace.secondary.href, 14) }}{{ workspace.secondary.label }}</a>
+  <a href="{{ workspace.primary.href }}" class="toolbar-btn btn-signal">{{ module_icon(workspace.primary.href, 14) }}{{ workspace.primary.label }}</a>
   {% endif %}
 {% endblock %}
 {% block head %}{% if workspace.id == 'research' %}<link rel="stylesheet" href="/static/scout.css">{% endif %}{% endblock %}

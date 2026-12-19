@@ -161,6 +161,41 @@ class SubmissionDateRouteTests(DateFixture):
         self.client = TestClient(web.app, client=('127.0.0.1', 12345))
         self.addCleanup(self.client.close)
 
+    def test_months_overlap_without_hiding_day_inversions_and_estimates_round_trip(self):
+        sub = self.create(occurred_on='2025-10-12')
+        route = f'/api/submissions/{sub}'
+        result = self.client.post(route + '/transition', json={
+            'to_state':'under_review', 'occurred_on':'2025-10', 'date_estimated':True})
+        self.assertEqual(result.status_code, 200, result.text)
+        saved = self.get(sub)
+        self.assertTrue(saved['workflow']['approximate_stage'])
+        self.assertEqual(saved['transitions'][1]['date_precision'], 'month')
+        self.assertEqual(saved['workflow']['submitted_on'], '2025-10-12')
+        for bad in ['2025-10-01', '2025-09', '2025-13']:
+            self.assertEqual(self.client.post(route + '/transition', json={
+                'to_state':'accepted', 'occurred_on':bad}).status_code, 422)
+        self.assertEqual(self.client.post(route + '/transition', json={
+            'to_state':'rejected_post_review', 'rejection_reason':'scope_mismatch'}).status_code, 422)
+        self.assertEqual(self.get(sub), saved)
+        reply = self.client.post(f'/submissions/{sub}/transition', data={
+            'to_state':'rejected_post_review', 'occurred_on':'2025-12', 'rejection_reason':'evidence'})
+        self.assertEqual(reply.status_code, 200)
+        self.assertIn('Insufficient evidence or validation', reply.text)
+        self.assertIn('Find the next journal', reply.text)
+        self.assertIn('type="month"', reply.text)
+        self.assertNotIn('days in this stage', reply.text)
+        first = saved['transitions'][0]['id']
+        result = self.client.patch(route + '/timeline', json={'dates':[
+            {'transition_id':first,'occurred_on':'2025-09','date_estimated':True}]})
+        self.assertEqual(result.json()['submitted_at'], '2025-09')
+        self.assertTrue(result.json()['workflow']['submitted_on_estimated'])
+        result = self.client.post(f'/submissions/{sub}/timeline/dates', data={
+            f'event_date_{first}':'2025-09', f'precision_{first}':'1'}, follow_redirects=False)
+        self.assertEqual(result.status_code, 303)
+        self.assertFalse(self.get(sub)['workflow']['submitted_on_estimated'])
+        result = self.client.post(route + '/correction', json={'to_state':'accepted', 'audit_note':'Correction'})
+        self.assertIsNone(result.json()['transitions'][-1]['rejection_reason'])
+
     def test_historical_create_and_publication_work_through_api(self):
         response = self.client.post('/api/submissions', json={'manuscript_id': self.ms, 'journal_id': 'j', 'initial_state': 'accepted', 'occurred_on': '2020-01-01'})
         self.assertEqual(response.status_code, 201, response.text)

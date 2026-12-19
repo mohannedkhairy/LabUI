@@ -11,9 +11,15 @@ describe("workspace tools on the left", () => {
         workspace, activeLabel: NAV[workspace][1].label, compact: false, open: false,
         follow: () => {}, onClose: () => {},
       }));
-      expect(html).toContain('<aside id="workspace-tools" class="bench-sidebar"');
+      expect(html).toContain('<aside id="workspace-tools" class="bench-sidebar module-sidebar"');
+      expect(html).toContain('#flask-conical"');
       expect(html).not.toContain('hidden=""');
       expect(html).not.toContain('role="dialog"');
+      const nav = html.split("<nav ")[1].split("</nav>")[0];
+      expect(nav.match(/class="module-icon"[^>]*aria-hidden="true"/g)).toHaveLength(NAV[workspace].length);
+      expect(nav).toContain('#home"');
+      expect(html).toContain('#settings"');
+      expect(html).toContain('#panel-left-close"');
       for (const item of NAV[workspace]) {
         expect(html).toContain(`href="${item.href.replaceAll("&", "&amp;")}"`);
         expect(html).toContain(item.label.replaceAll("&", "&amp;"));

@@ -322,6 +322,25 @@ class InventoryDataTests(InventoryFixture):
 
 
 class InventoryWebTests(InventoryFixture):
+    def test_inventory_shows_each_deadline_and_earlier_work(self):
+        item = self.item(calibration_due_on=self.today, next_maintenance_on=self.future)
+        html = self.client.get("/equipment?due=now").text
+        self.assertIn('Calibration due <time', html)
+        self.assertIn(self.today + '</time> · Today', html)
+        self.assertIn('Maintenance due <time', html)
+        self.assertIn(self.future + '</time>', html)
+        self.assertNotIn('Next action <time', html)
+        self.maintenance(item['id'], scheduled_for=self.past)
+        html = self.client.get("/equipment?due=overdue").text
+        self.assertIn('Next action <time', html)
+        self.assertIn(self.past + '</time> · Overdue', html)
+        self.assertEqual(html.count('</time> · Overdue'), 1)
+        equipment.save_equipment(self.conn, {"status": "retired"}, item['id'])
+        html = self.client.get("/equipment").text
+        self.assertNotIn('Calibration due <time', html)
+        self.assertNotIn('Maintenance due <time', html)
+
+
     def test_full_create_edit_and_detail_form_workflow(self):
         response = self.client.get("/equipment")
         self.assertEqual(response.status_code, 200)
@@ -500,6 +519,10 @@ class InventoryWebTests(InventoryFixture):
             b"<svg><script>alert(1)</script></svg>",
             b"%PDF-not-a-document",
             b"",
+            bytes.fromhex(
+                "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+                "0000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
+            ),
         ]:
             response = self.client.post(
                 url, files={"file": ("file.png", payload, "image/png")}

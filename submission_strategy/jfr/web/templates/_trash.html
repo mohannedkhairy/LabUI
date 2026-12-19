@@ -1,0 +1,47 @@
+<details id="trash" class="mb-4 rounded-xl border border-gray-200 dark:border-ink-800 p-4 text-sm">
+  <summary class="cursor-pointer font-medium">{{ trash_label }} trash</summary>
+  <div id="trash-items" class="mt-3 space-y-2" aria-live="polite"></div>
+</details>
+<script>
+{
+  const panel = document.getElementById('trash');
+  const items = document.getElementById('trash-items');
+  const url = {{ trash_url|tojson }};
+  async function loadTrash() {
+    items.textContent = 'Loading…';
+    try {
+      const response = await fetch(url, {cache: 'no-store'});
+      if (!response.ok) throw new Error('Could not load Trash.');
+      const entries = await response.json();
+      items.textContent = entries.length ? '' : 'Trash is empty.';
+      for (const entry of entries) {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-3';
+        const label = document.createElement('span');
+        label.className = 'break-words min-w-0';
+        label.textContent = entry.name + ' (' + entry.id + ')' +
+          (entry.article_count == null ? '' : ' · Articles ' + entry.article_count);
+        const restore = document.createElement('button');
+        restore.type = 'button';
+        restore.className = 'text-indigo-600 hover:underline disabled:opacity-50';
+        restore.textContent = 'Restore';
+        restore.onclick = async () => {
+          restore.disabled = true;
+          try {
+            const r = await fetch(url + '/' + encodeURIComponent(entry.id) + '/restore', {method:'POST'});
+            if (!r.ok) throw new Error((await r.json()).detail || 'Restore failed.');
+            location.reload();
+          } catch (error) {
+            restore.disabled = false;
+            alert(error.message);
+          }
+        };
+        row.append(label, restore);
+        items.append(row);
+      }
+    } catch (error) { items.textContent = error.message; }
+  }
+  panel.addEventListener('toggle', () => { if (panel.open) loadTrash(); });
+  panel.addEventListener('refresh', () => { if (panel.open) loadTrash(); });
+}
+</script>

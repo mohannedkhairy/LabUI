@@ -1,0 +1,4 @@
+{% for url, host in ms.links %}
+  <a href="{{ url }}" target="_blank" rel="noopener noreferrer" title="{{ url }}"
+     class="text-xs text-indigo-600 underline mr-3">File {{ loop.index }} · {{ host }} ↗</a>
+{% endfor %}

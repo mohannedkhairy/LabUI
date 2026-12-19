@@ -111,6 +111,14 @@ jobs:
         with:
           projectPath: desktop
           args: --target ${{ matrix.target }}
+      - name: Re-seal Apple silicon app bundle and DMG
+        if: matrix.target == 'aarch64-apple-darwin'
+        shell: bash
+        run: |
+          app="desktop/target/${{ matrix.target }}/release/bundle/macos/LabUI.app"
+          dmg="desktop/target/${{ matrix.target }}/release/bundle/dmg/LabUI_0.2.0_aarch64.dmg"
+          rm -f "$dmg"
+          bash desktop/scripts/package-macos-arm64.sh "$app" "$dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: labui-${{ matrix.target }}

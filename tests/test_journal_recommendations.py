@@ -71,6 +71,34 @@ class JournalRankingTests(unittest.TestCase):
             result = self.rank('Nanobubbles in saline water')[0]
         self.assertEqual(result.evidence_basis, 'article_text')
 
+    def test_same_manuscript_rejection_is_flagged_and_not_ranked(self):
+        self.conn.execute("""INSERT INTO manuscript(id,title,abstract,principal_claim,created_at,updated_at)
+            VALUES('ms','Nanobubble salinity stability','Nanobubble salinity stability','Nanobubble salinity stability','2026-01-01','2026-01-01')""")
+        self.conn.execute("""INSERT INTO submission(id,manuscript_id,journal_id,current_state,created_at,updated_at)
+            VALUES('s1','ms','surface','rejected_desk','2026-01-01','2026-01-02')""")
+        self.conn.commit()
+        with patch('jfr.corpus.embedder.embed_texts'):
+            results = recommend(
+                ManuscriptInput('Nanobubble salinity stability', 'Nanobubble salinity stability', 'Nanobubble salinity stability'),
+                self.conn, self.qdrant, Policy(), 'unused', 'unused', manuscript_id='ms')
+        surface = next(r for r in results if r.journal_id == 'surface')
+        medicine = next(r for r in results if r.journal_id == 'medicine')
+        self.assertTrue(surface.previously_rejected)
+        self.assertIsNone(surface.rank)
+        self.assertIn('previously rejected for this manuscript', surface.rationale)
+        self.assertEqual(surface.user_history['manuscript_submissions'], 1)
+        self.assertEqual(surface.user_history['manuscript_rejections'], 1)
+        self.assertEqual(surface.user_history['manuscript_last_state'], 'rejected_desk')
+        self.assertEqual(surface.user_history['prior_rejections'], 0)
+        self.assertFalse(medicine.previously_rejected)
+        self.assertEqual(results[-1].journal_id, 'surface')
+        from jfr.matching.engine import build_user_history
+        other = build_user_history(self.conn, 'other', 'surface')
+        self.assertEqual(other['prior_rejections'], 1)
+        self.assertEqual(other['manuscript_rejections'], 0)
+        self.assertIsNone(other['manuscript_last_state'])
+        self.assertEqual(other['manuscript_submissions'], 0)
+
     def test_recommendations_do_not_wait_for_background_vector_build(self):
         lock = threading.Lock()
         lock.acquire()

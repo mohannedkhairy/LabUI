@@ -440,9 +440,12 @@ function kindIcon(it) {
 }
 const FLASK = '<svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: var(--signal)"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 3h6M10 3v6.5L4.6 18.2A1.8 1.8 0 006.1 21h11.8a1.8 1.8 0 001.5-2.8L14 9.5V3"/></svg>';
 
+function manuscriptLabel(it) {
+  return it.manuscript_title ? 'Manuscript · ' + it.manuscript_title : it.kind === 'experiment' ? 'No manuscript linked' : '';
+}
 function pill(it) {
   const cls = ['pill', it.kind, it.closed ? 'closed' : '', isOverdue(it) ? 'overdue' : '', it.priority === 'high' ? 'prio-high' : ''].join(' ');
-  return `<div class="${cls}" draggable="true" data-item="${esc(itemKey(it))}" title="${esc(it.title)}${it.experiment_name ? ' · ' + esc(it.experiment_name) : ''}">
+  return `<div class="${cls}" draggable="true" data-item="${esc(itemKey(it))}" title="${esc(it.title)}${it.experiment_name ? ' · ' + esc(it.experiment_name) : ''}${manuscriptLabel(it) ? ' · ' + esc(manuscriptLabel(it)) : ''}">
     ${kindIcon(it)}${it.kind === 'experiment' ? `<span class="sdot ${it.status}" title="${STATUS_LABEL[it.status] || it.status}"></span>` : ''}
     <span class="t">${esc(it.title)}</span></div>`;
 }
@@ -459,7 +462,7 @@ function card(it, opts = {}) {
     if (it.has_notes) meta.push(`<span title="Has notes — also in Notes">✎ notes</span>`);
   }
   if (it.experiment_name) meta.push(`<span class="ctx">🧪 ${esc(it.experiment_name)}</span>`);
-  if (it.manuscript_title) meta.push(`<span class="ctx">📄 ${esc(it.manuscript_title)}</span>`);
+  if (manuscriptLabel(it)) meta.push(`<span class="ctx" title="${esc(manuscriptLabel(it))}">${esc(manuscriptLabel(it))}</span>`);
   if (it.priority === 'high' && !it.closed) meta.push(`<span style="color: var(--danger)">high</span>`);
   return `<div class="card ${it.kind} ${it.closed ? 'closed' : ''}" draggable="true" data-item="${esc(itemKey(it))}">
     <div class="ttl">${kindIcon(it)}${it.kind === 'experiment' ? `<span class="sdot ${it.status}" style="margin-top:4px"></span>` : ''}<span class="t">${esc(it.title)}</span></div>
@@ -544,7 +547,7 @@ function renderList(vis) {
         <div class="lrow ${it.closed ? 'closed' : ''}" data-item="${esc(itemKey(it))}">
           ${kindIcon(it)}${it.kind === 'experiment' ? `<span class="sdot ${it.status}"></span>` : ''}
           <span class="t">${esc(it.title)}</span>
-          <span class="ctx">${esc(it.experiment_name ? '🧪 ' + it.experiment_name : (it.manuscript_title ? '📄 ' + it.manuscript_title : ''))}</span>
+          <span class="ctx">${esc(it.experiment_name ? '🧪 ' + it.experiment_name : manuscriptLabel(it))}</span>
           <span class="kind-tag ${it.kind}">${it.kind === 'experiment' ? 'exp' : 'task'}</span>
           <span class="datechip ${isOverdue(it) ? 'overdue' : it.date === TODAY ? 'today' : ''}" style="min-width: 64px; text-align: right; color: var(--ink-faint)">${esc(relDay(it.date) || '—')}</span>
         </div>`).join('')}</div></div>`;
@@ -1041,7 +1044,11 @@ function toast(msg) {
   if (p.get('ms')) { state.ms = p.get('ms'); document.getElementById('f-ms').value = state.ms; }
   await load();
   const open = p.get('open');
-  if (open && open.includes(':')) { const [k, id] = open.split(/:(.*)/s); openItem(k, id); }
+  if (open) {
+    const [kind, id] = open.split(/:(.*)/s);
+    if ((kind === 'experiment' || kind === 'task') && id?.trim()) await openItem(kind, id);
+    else syncUrl();
+  }
   else if (p.get('new') === 'task' || p.get('new') === 'experiment')
     openNew(p.get('new'), { date: p.get('date') || null, experiment: p.get('experiment') || null, ms: p.get('ms') || null });
   else syncUrl();

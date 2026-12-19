@@ -1,7 +1,8 @@
 const el=id=>document.getElementById(id);
 const escapeLibrary=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let libraryState={folder:'',page:1,q:'',data:null,selected:new Set(),paper:null},loadVersion=0;
-async function libraryRequest(path,options){const r=await fetch('/api/rag/library'+path,options);if(!r.ok){let msg='Request failed ('+r.status+')';try{msg=(await r.json()).detail||msg;}catch(_){}throw Error(msg);}return r.json();}
+async function libraryRequest(path,options){const r=await fetch('/api/rag/library'+path,options);if(!r.ok){let msg='Request failed ('+r.status+')';try{msg=(await r.json()).detail||msg;}catch(_){}throw Error(msg);}if (options?.method && !el('reviewPreviewPanel').hidden) loadReviewPreview();
+return r.json();}
 function reportLibrary(e){el('libraryError').textContent=e.message;}
 async function loadLibrary(){const version=++loadVersion;el('libraryError').textContent='';try{const data=await libraryRequest('?'+new URLSearchParams({folder:libraryState.folder,page:libraryState.page,q:libraryState.q}));if(version!==loadVersion)return;libraryState.data=data;libraryState.selected.clear();el('selectAll').checked=false;el('bulkMove').disabled=true;
  const choices=[{id:'',name:'All papers',count:data.total_all},{id:'unfiled',name:'Unfiled',count:data.unfiled},...data.folders];
@@ -39,3 +40,71 @@ async function loadReferenceSummary(paperId, generate=false) {
   if(!data.summary){const button=document.createElement('button');button.className='library-action';button.textContent='Generate summary';button.onclick=()=>loadReferenceSummary(paperId,true);target.appendChild(button);}
  }catch(error){if(libraryState.paper?.paper_id===paperId&&el('referenceSummary')===target){target.textContent=error.message;const retry=document.createElement('button');retry.className='library-action';retry.textContent='Retry summary';retry.onclick=()=>loadReferenceSummary(paperId,true);target.appendChild(retry);}}
 }
+
+function showOrganizationPreview(body, data) {
+ function section(label, description, items, lines) {
+  const details=document.createElement('details');
+  const summary=document.createElement('summary');
+  summary.textContent=label+' ('+items.length+')';
+  details.appendChild(summary);
+  const hint=document.createElement('p'); hint.className='library-secondary';
+  hint.textContent=description; details.appendChild(hint);
+  for(const item of items){
+   const block=document.createElement('div'); block.className='pub-notice';
+   for(const text of lines(item)){
+    const line=document.createElement('div'); line.textContent=text; block.appendChild(line);
+   }
+   details.appendChild(block);
+  }
+  body.appendChild(details);
+ }
+ section('Folder suggestions','Only unfiled papers whose titles match one existing folder are shown.',
+  data.folder_suggestions, item=>[item.folder_name+' · '+item.title, item.paper_id+' · Title terms matched — '+item.matched_terms.join(', ')]);
+ section('Title repairs','Check Braille symbols and replacement characters against the original PDF.',
+  data.title_repairs, item=>[item.paper_id+' · '+item.current, item.suggested?'Suggested title — '+item.suggested:'Manual review needed',
+   item.reason+(item.source_paper_id?' Source paper '+item.source_paper_id:'')]);
+}
+
+let previewVersion=0;
+async function loadReviewPreview() {
+ const version=++previewVersion;
+ const panel=el('reviewPreviewPanel'), body=el('reviewPreviewBody');
+ panel.hidden=false; body.textContent='Building local preview…';
+ try {
+  const data=await libraryRequest('/review-preview');
+  if(version!==previewVersion)return;
+  body.replaceChildren();
+  const note=document.createElement('p');note.className='settings-muted';note.textContent=data.note||'Preview only.';body.appendChild(note);
+  showOrganizationPreview(body,data);
+  const heading=document.createElement('h3');heading.textContent='Duplicate candidates ('+data.duplicates.length+')';body.appendChild(heading);
+  if(!data.duplicates.length){const empty=document.createElement('p');empty.textContent='No duplicate candidates found.';body.appendChild(empty);}
+  for(const item of data.duplicates){
+   const block=document.createElement('div');block.className='pub-notice';block.style.marginBottom='8px';
+   const title=document.createElement('strong');title.textContent=(item.match==='doi'?'DOI match':'Title match')+' · score '+item.score+(item.title_verified?' · titles verified':' · titles differ')+(item.doi_verified?' · DOI verified':'')+(item.year_conflict?' · year conflict':'');block.appendChild(title);
+   for(const paper of item.candidates){
+    const line=document.createElement('div');line.className='library-secondary';
+    line.textContent=paper.paper_id+' · '+(paper.title||'Untitled')+' · '+(paper.year||'year unknown')+' · '+(paper.doi||'no DOI')+' · '+(paper.abstract_present?'abstract present':'no abstract')+' · '+paper.note_count+' review note(s)';
+    block.appendChild(line);
+   }
+   const rec=document.createElement('p');rec.className='library-secondary';rec.textContent=item.recommendation;block.appendChild(rec);
+   body.appendChild(block);
+  }
+  const enrichHeading=document.createElement('h3');enrichHeading.textContent='Metadata enrichment suggestions ('+data.enrichment.length+')';body.appendChild(enrichHeading);
+  if(!data.enrichment.length){const empty=document.createElement('p');empty.textContent='No local enrichment suggestions found.';body.appendChild(empty);}
+  for(const item of data.enrichment){
+   const block=document.createElement('div');block.className='pub-notice';block.style.marginBottom='8px';
+   const title=document.createElement('strong');title.textContent=item.paper_id+' · '+(item.title||'Untitled');block.appendChild(title);
+   for(const suggestion of item.suggestions){
+    const line=document.createElement('div');line.className='library-secondary';
+    const current=suggestion.current==null||suggestion.current===''?'blank':String(suggestion.current);
+    const shown=suggestion.field==='abstract'?suggestion.suggested.slice(0,240)+(suggestion.suggested.length>240?'…':''):String(suggestion.suggested);
+    line.textContent=suggestion.field+': '+current+' → '+shown+' (from '+suggestion.source_paper_id+') · '+suggestion.reason+(suggestion.title_verified?' · title verified':'')+(suggestion.doi_verified?' · DOI verified':'');
+    block.appendChild(line);
+   }
+   body.appendChild(block);
+  }
+  const footer=document.createElement('p');footer.className='settings-muted';footer.textContent='External lookups: '+(data.external_lookups?'enabled':'none')+'. Records modified: '+(data.records_modified?'yes':'no')+'. Apply any change separately after reviewing the source record and keeping distinct versions.';body.appendChild(footer);
+ } catch(error) { if(version===previewVersion)body.textContent=error.message; }
+}
+el('reviewPreviewToggle').onclick=()=>loadReviewPreview();
+el('closeReviewPreview').onclick=()=>{el('reviewPreviewPanel').hidden=true;};

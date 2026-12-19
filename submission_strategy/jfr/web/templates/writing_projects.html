@@ -226,7 +226,7 @@ function card(p) {
   const more = files.length > 5 ? `<div class="text-[11.5px] pt-1" style="color: var(--ink-faint)">+ ${files.length - 5} more section${files.length - 5 === 1 ? '' : 's'}</div>` : '';
   const jfr = p.jfr_manuscript_id
     ? `<a href="/recommend?ms=${encodeURIComponent(p.jfr_manuscript_id)}" class="above chip chip-success" title="Open journal-fit recommendations">Journal fit ↗</a>`
-    : `<span class="chip" title="Push to JFR from the editor's Fit panel to get journal recommendations">Draft</span>`;
+    : `<span class="chip" title="Choose Create manuscript in the editor to get journal recommendations">Draft</span>`;
   return `
   <article class="tile proj-card">
     <a class="cover" href="/write/${encodeURIComponent(p.id)}" aria-label="Open ${escapeHtml(p.title)}"></a>

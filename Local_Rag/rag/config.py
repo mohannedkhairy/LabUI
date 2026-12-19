@@ -2,7 +2,7 @@
 
 Everything here is environment-overridable so the app ships with no machine- or
 user-specific values hardcoded. Paths self-locate relative to this file; the
-generator model is auto-detected from Ollama at runtime (see resolve_gen_model
+generator model is auto-detected from the generation server at runtime (see resolve_gen_model
 in the web layer) unless RAG_GEN_MODEL pins one explicitly.
 """
 import os
@@ -36,8 +36,7 @@ MEMORY_DB_PATH   = DATA_DIR / "memory.db"
 RERANKER_CACHE   = DATA_DIR / "reranker"
 
 # ── Models ───────────────────────────────────────────────────────────────────
-# Generator — served by Ollama. Empty string = auto-detect from the models the
-# user has actually pulled (resolve_gen_model). Set RAG_GEN_MODEL to pin one.
+# Empty selects from the active provider’s model list. RAG_GEN_MODEL pins a preference.
 GEN_MODEL        = (os.environ.get("RAG_GEN_MODEL")
                     or os.environ.get("LABUI_GEN_MODEL")
                     or os.environ.get("CODEX_GEN_MODEL") or "").strip()
@@ -66,9 +65,10 @@ RERANKER_MODEL   = os.environ.get("RAG_RERANKER_MODEL", "BAAI/bge-reranker-v2-m3
 RERANK_PROVIDER  = os.environ.get('RAG_RERANK_PROVIDER', 'local')
 RERANK_BASE_URL  = os.environ.get('RAG_RERANK_BASE_URL', os.environ.get('LM_STUDIO_URL', 'http://localhost:1234/v1'))
 
-# ── Ollama ────────────────────────────────────────────────────────────────────
+# Both backends serve the Ollama-compatible API, directly or through the LM Studio adapter.
 OLLAMA_BASE_URL  = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
-GEN_PROVIDER     = "Ollama" if os.environ.get("LABUI_LLM_BACKEND") == "ollama" else "LM Studio"
+GEN_PROVIDER_ID  = "ollama" if os.environ.get("LABUI_LLM_BACKEND") == "ollama" else "lmstudio"
+GEN_PROVIDER     = "Ollama" if GEN_PROVIDER_ID == "ollama" else "LM Studio"
 
 # ── Server ───────────────────────────────────────────────────────────────────
 PORT             = int(os.environ.get("RAG_PORT", "5002"))

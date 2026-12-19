@@ -1,13 +1,18 @@
 (() => {
-  const switcher = document.getElementById('workspace-switcher');
-  if (!switcher) return;
-  document.addEventListener('click', event => {
-    if (switcher.open && !switcher.contains(event.target)) switcher.open = false;
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && switcher.open) {
-      switcher.open = false;
-      switcher.querySelector('summary').focus();
-    }
-  });
+  const collapse = document.getElementById('sidebar-collapse');
+  if (collapse) {
+    const root = document.documentElement;
+    const sync = () => {
+      const collapsed = root.classList.contains('sidebar-collapsed');
+      collapse.setAttribute('aria-expanded', String(!collapsed));
+      collapse.title = collapsed ? 'Open sidebar' : 'Collapse sidebar';
+      collapse.setAttribute('aria-label', collapse.title);
+    };
+    sync();
+    collapse.addEventListener('click', () => {
+      const collapsed = root.classList.toggle('sidebar-collapsed');
+      sync();
+      try { localStorage.setItem('labui-sidebar-collapsed', String(collapsed)); } catch {}
+    });
+  }
 })();

@@ -25,7 +25,12 @@
       <p class="eq-meta">{{ [item.manufacturer,item.model] | select | join(' · ') or 'Manufacturer/model not recorded' }}</p>
       {% if item.asset_tag %}<p class="eq-meta">Asset {{ item.asset_tag }}</p>{% elif item.serial_number %}<p class="eq-meta">Serial {{ item.serial_number }}</p>{% endif %}
       <p class="eq-meta">{{ item.location or 'Location not recorded' }}</p>
-      {% if item.due_on and item.status!='retired' %}<p class="eq-due {% if item.overdue %}eq-overdue{% endif %}">{{ 'Overdue since' if item.overdue else 'Next action' }} {{ item.due_on }}</p>{% endif %}
+      {% if item.status != 'retired' %}
+        {% set other = item.due_on if item.due_on not in (item.calibration_due_on, item.next_maintenance_on) else none %}
+        {% for label,day in [('Next action',other), ('Calibration due',item.calibration_due_on), ('Maintenance due',item.next_maintenance_on)] if day %}
+          <p class="eq-due{% if day < inventory.today %} eq-overdue{% endif %}">{{ label }} <time datetime="{{ day }}">{{ day }}</time>{% if day < inventory.today %} · Overdue{% elif day == inventory.today %} · Today{% endif %}</p>
+        {% endfor %}
+      {% endif %}
     </div>
   </a>
   {% else %}<div class="tile eq-empty"><h2 class="font-display">{{ 'No matching equipment' if q or status or due else 'Start your equipment inventory' }}</h2><p>{{ 'Try a different search or clear the filters.' if q or status or due else 'Add an instrument to keep its details, photos, maintenance, and vendor conversations together.' }}</p>{% if not (q or status or due) %}<a href="/equipment/new" class="toolbar-btn btn-signal">Add your first item</a>{% endif %}</div>{% endfor %}

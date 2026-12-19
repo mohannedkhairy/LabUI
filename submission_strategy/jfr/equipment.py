@@ -258,6 +258,7 @@ def summary(conn):
 
 
 def list_equipment(conn, *, q="", status="", due="", limit=50, offset=0):
+    today = date.today()
     terms, params = [], []
     if q.strip():
         escaped = (
@@ -289,7 +290,7 @@ def list_equipment(conn, *, q="", status="", due="", limit=50, offset=0):
         )
         params.append(
             (
-                date.today() + (timedelta(days=30) if due == "soon" else timedelta())
+                today + (timedelta(days=30) if due == "soon" else timedelta())
             ).isoformat()
         )
     where = " WHERE " + " AND ".join(terms) if terms else ""
@@ -310,11 +311,12 @@ def list_equipment(conn, *, q="", status="", due="", limit=50, offset=0):
     for record in records:
         record["overdue"] = bool(
             record["due_on"]
-            and record["due_on"] < date.today().isoformat()
+            and record["due_on"] < today.isoformat()
             and record["status"] != "retired"
         )
     return {
         "items": records,
+        "today": today.isoformat(),
         "total": total,
         "limit": limit,
         "offset": offset,
@@ -542,6 +544,7 @@ def validate_file(data, filename):
         UnidentifiedImageError,
         OSError,
         ValueError,
+        SyntaxError,
         Image.DecompressionBombError,
         Image.DecompressionBombWarning,
     ) as exc:

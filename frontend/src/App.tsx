@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from "re
 import { useQuery } from "@tanstack/react-query";
 import { api, type ReadyResponse } from "./api";
 import { NAV, WORKSPACES, resolveRoute } from "./navigation";
+import ModuleIcon from "./components/ModuleIcon";
+import { setAppearance } from "./appearance";
 import ChatPage from "./pages/ChatPage";
 import SearchPage from "./pages/SearchPage";
 import LibraryPage from "./pages/LibraryPage";
@@ -110,7 +112,8 @@ export default function App() {
       <a className="settings-button inline-block" href="/" onClick={(e) => follow(e, "/")}>Back to dashboard</a></div>,
     overview: <WorkspacePage workspace={route.workspace} follow={follow} />,
   };
-  const hasTools = route.page !== "settings" && route.page !== "dashboard" && route.page !== "missing";
+  const hasTools = route.page !== "settings" && route.page !== "missing";
+  const dashboard = route.page === "dashboard";
   const drawerOpen = hasTools && compact && toolsOpen;
   function closeTools() {
     setToolsOpen(false);
@@ -120,48 +123,40 @@ export default function App() {
     {searchOpen && <CommandPalette workspace={route.workspace} navigate={href => navigate(href, true)}
       close={() => setSearchOpen(false)} />}
     <a href="#app-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">Skip to content</a>
-    <header className="bench-header shrink-0" inert={drawerOpen || undefined}>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
-        <a href="/" onClick={(e) => follow(e, "/")} className="bench-brand flex items-center gap-2.5" aria-label="LabUI home">
-          <svg width="29" height="29" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <circle cx="10" cy="17" r="7" stroke="currentColor" strokeWidth="1.5" />
-            <circle cx="20" cy="8" r="4" stroke="currentColor" strokeWidth="1.5" />
-            <circle cx="23" cy="21" r="2" fill="currentColor" />
-          </svg>
-          <span className="text-xl font-semibold tracking-tight">LabUI</span>
-        </a>
+    <header className="bench-header module-bar shrink-0" inert={drawerOpen || undefined}>
         {hasTools && compact && <button ref={toolsTrigger} type="button" className="bench-tools-toggle"
-          aria-label={`Open ${route.workspace} navigation`} aria-expanded={toolsOpen} aria-controls="workspace-tools"
-          onClick={() => setToolsOpen(true)}><span aria-hidden="true">☰</span> Tools</button>}
-        <button className="bench-search" aria-label="Global search" aria-haspopup="dialog"
-          aria-keyshortcuts="Control+k Meta+k" title={`Search everything (${searchShortcut})`} onClick={openSearch}>
-          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
-          </svg>
-          <kbd className="hidden xl:inline">{searchShortcut}</kbd>
-        </button>
-        <nav aria-label="Workspaces" className="bench-workspaces order-3 flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto">
+          aria-label={`Open ${dashboard ? "Dashboard" : route.workspace} navigation`} aria-expanded={toolsOpen} aria-controls="workspace-tools"
+          onClick={() => setToolsOpen(true)}><ModuleIcon name="Open sidebar" />Tools</button>}
+        <nav aria-label="Workspaces" className="bench-workspaces module-tabs">
+          <a href="/" onClick={e => follow(e, "/")} aria-current={dashboard ? "page" : undefined}>Dashboard</a>
           {WORKSPACES.map((workspace) => {
             const href = NAV[workspace][0].href;
             return <a key={workspace} href={href} onClick={(e) => follow(e, href)}
-              aria-current={hasTools && route.workspace === workspace ? "true" : undefined}>
+              aria-current={hasTools && !dashboard && route.workspace === workspace ? "true" : undefined}>
               {workspace}
             </a>;
           })}
         </nav>
-        <div className="ml-auto flex max-w-full items-center gap-3">
-          <EngineStatus />
-          <GlobalModelPicker />
-          <nav aria-label="Application" className="flex items-center gap-4 text-xs sm:text-sm">
-            <a href="/" onClick={(e) => follow(e, "/")} className="bench-utility" aria-current={route.page === "dashboard" ? "page" : undefined}>Dashboard</a>
-            <a href="/display" onClick={(e) => follow(e, "/display")} className="bench-utility">Lab display ↗</a>
-            <a href="/settings" onClick={(e) => follow(e, "/settings")} className="bench-utility" aria-current={route.page === "settings" ? "page" : undefined}>Settings</a>
-          </nav>
-        </div>
-      </div>
+        {(!hasTools || compact) && <GlobalModelPicker />}
+        <button className="module-search" aria-label="Global search" aria-haspopup="dialog"
+          aria-keyshortcuts="Control+k Meta+k" title={`Search everything (${searchShortcut})`} onClick={openSearch}>
+          <ModuleIcon name="Search" /><span>Search everything…</span><kbd>{searchShortcut}</kbd>
+        </button>
+        <a href="/display" onClick={e => follow(e, "/display")} className="module-action" title="Lab display">
+          <ModuleIcon name="/display" size={18} /><span className="sr-only">Lab display ↗</span>
+        </a>
+        <button type="button" className="module-action" title="Toggle light/dark" aria-label="Toggle light/dark"
+          onClick={() => setAppearance({ mode: document.documentElement.classList.contains("dark") ? "light" : "dark" })}>
+          <ModuleIcon name="Dark mode" size={18} />
+        </button>
+        <a href="/settings" onClick={e => follow(e, "/settings")} className="module-action" title="Settings"
+          aria-current={route.page === "settings" ? "page" : undefined}>
+          <ModuleIcon name="/settings" size={18} /><span className="sr-only">Settings</span>
+        </a>
     </header>
     <div className="bench-body flex min-h-0 min-w-0 flex-1">
-      {hasTools && <WorkspaceSidebar workspace={route.workspace} activeLabel={route.label} compact={compact}
+      {hasTools && <WorkspaceSidebar workspace={dashboard ? "Dashboard" : route.workspace} activeLabel={route.label} compact={compact}
+        status={<><GlobalModelPicker /><EngineStatus /></>}
         open={toolsOpen} follow={follow} onClose={closeTools} />}
       <main id="app-content" tabIndex={-1} key={pageVersion + ":" + location} inert={drawerOpen || undefined} className="min-h-0 min-w-0 flex-1 overflow-hidden outline-none">
         {pages[route.page]}
@@ -174,9 +169,10 @@ function EngineStatus() {
   const ready = useQuery({ queryKey: ["ready"], queryFn: () => api<ReadyResponse>("/ready"), refetchInterval: 5000 });
   const ok = !ready.isError && ready.data?.status === "ok";
   const label = ok ? "Engine ready" : ready.isError ? "Engine unreachable" : ready.data ? "Engine degraded" : "Connecting…";
-  return <div className="hidden items-center gap-2 text-xs text-neutral-500 lg:flex" role="status"
+  return <div className="bench-engine" role="status"
     title={`${label}${ready.data?.papers != null ? ` · ${ready.data.papers} papers` : ""}`}>
     <span className={`h-1.5 w-1.5 rounded-full ${ok ? "bg-emerald-600" : ready.isError ? "bg-red-500" : "bg-amber-500"}`} />
     <span>{label}</span>
+    {ready.data?.papers != null && <span className="ml-auto">{ready.data.papers} papers</span>}
   </div>;
 }

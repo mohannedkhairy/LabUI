@@ -219,9 +219,10 @@
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
         .bib
       </button>
-      <button id="push-jfr-btn" onclick="pushJfr()" class="toolbar-btn" title="Create/update the journal-fit manuscript record (title, abstract, claim, techniques)">
+      <a class="toolbar-btn" href="/research/chat?project=writing:{{ project_id | urlencode }}" target="_blank" rel="noopener">Ask about saved project</a>
+      <button id="push-jfr-btn" onclick="pushJfr()" class="toolbar-btn" title="Copy the title, abstract, claim and techniques to the manuscript tracker">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 14h6m-6 4h6"/></svg>
-        <span id="push-jfr-label">Push to JFR</span>
+        <span id="push-jfr-label">Create manuscript</span>
       </button>
       <button onclick="deleteProject()" class="toolbar-btn icon-btn" title="Delete project">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
@@ -261,7 +262,7 @@
 
         <div class="tb-group">
         <button onclick="openPicker('cite')" class="toolbar-btn" title="Insert a citation to a paper in your library">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+          {{ module_icon('Citations', 14) }}
           <span class="btn-label">Cite</span>
         </button>
         <button onclick="openPicker('link')" class="toolbar-btn" title="Insert a link to another section in this manuscript">
@@ -447,8 +448,8 @@
                    class="field" style="font-size: 12px;">
           </div>
           <p class="text-[10.5px] leading-relaxed" style="color: var(--ink-faint)">
-            Pushing to JFR uses the project title, the <span class="font-mono">abstract</span> section
-            (or the first section), and these fields. Save claim and techniques before pushing.
+            The manuscript tracker uses the project title, the <span class="font-mono">abstract</span> section
+            (or the first section), the principal claim and techniques. Updating a linked manuscript replaces these fields.
           </p>
         </div>
       </div>
@@ -698,8 +699,8 @@ function insertMath(display) {
 function setJfrBadge(msId) {
   const b = document.getElementById('jfr-badge');
   const lbl = document.getElementById('push-jfr-label');
-  if (msId) { b.textContent = msId; b.className = 'text-[10px] font-mono'; b.style.color = 'var(--data)'; lbl.textContent = 'Update JFR'; }
-  else { b.textContent = 'not linked'; b.className = 'text-[10px] font-mono'; b.style.color = 'var(--ink-faint)'; lbl.textContent = 'Push to JFR'; }
+  if (msId) { b.textContent = msId; b.className = 'text-[10px] font-mono'; b.style.color = 'var(--data)'; lbl.textContent = 'Update manuscript'; }
+  else { b.textContent = 'not linked'; b.className = 'text-[10px] font-mono'; b.style.color = 'var(--ink-faint)'; lbl.textContent = 'Create manuscript'; }
 }
 
 function renderFilesPane() {
@@ -1175,11 +1176,11 @@ async function pushJfr() {
     if (!r.ok) throw new Error(d.detail || 'HTTP ' + r.status);
     setJfrBadge(d.jfr_manuscript_id);
     if (project) project.jfr_manuscript_id = d.jfr_manuscript_id;
-    const msg = (d.created ? 'Created JFR manuscript' : 'Updated JFR manuscript') + `: ${d.jfr_manuscript_id}`;
+    const msg = (d.created ? 'Created manuscript ' : 'Updated manuscript ') + d.jfr_manuscript_id;
     if (confirm(msg + '.\n\nOpen journal-fit recommendations now?')) window.location.href = d.recommend_url;
     else setStatus(msg);
   } catch (e) {
-    alert('Push to JFR failed: ' + e.message);
+    alert('Could not save the manuscript. ' + e.message);
   } finally { btn.disabled = false; }
 }
 

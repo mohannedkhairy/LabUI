@@ -13,7 +13,7 @@
     {% for report in reports %}
       <a href="/research/scout?run_id={{ report.id }}" class="scout-history-link {% if selected and selected.id == report.id %}scout-selected{% endif %}">
         <time datetime="{{ report.started_at }}">{{ report.started_at[:16].replace('T', ' ') }} UTC</time>
-        <span>{{ report.new_count }} new · {{ report.status }}</span>
+        <span>{{ report.new_count }} new · {{ report.status }}{% if report.trigger_source %} · {{ report.trigger_source }}{% endif %}</span>
       </a>
     {% else %}<p class="scout-meta">Your reports will appear here after the first scan starts.</p>{% endfor %}
   </aside>
@@ -28,7 +28,7 @@
       {% if selected.error %}<p class="scout-error">{{ selected.error }}</p>{% endif %}
       {% for name, source in selected.sources.items() %}
         <p class="scout-meta"><strong>{{ name }}</strong>: {{ source.status }} · {{ source.checked }} records checked · {{ source.added }} new.
-          {% if selected.window_start %}Published {{ source.since }} through {{ source.through }}; {{ source.rejected_dates }} records rejected by the date filter.
+          {% if selected.window_start %}Published {{ source.since }} through {{ source.through }}; {{ source.rejected_dates }} records rejected by the date filter.{% if source.rejected_topic is defined %} {{ source.rejected_topic }} off topic.{% endif %}
           {% else %}Historical search window: {{ source.since }} through {{ source.through }}.{% endif %}</p>
         {% if source.error %}<p class="scout-error">{{ source.error }}</p>{% endif %}
       {% endfor %}

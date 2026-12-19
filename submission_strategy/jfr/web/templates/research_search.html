@@ -29,7 +29,7 @@
       <button onclick="runSearch()" class="bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-5 rounded-lg">Search</button>
     </div>
     <div class="flex items-center justify-between mt-2 gap-3 flex-wrap">
-      <div class="text-[11px] text-ink-400">Hybrid BM25 + SPECTER2 dense → RRF fusion → BGE reranker. Capped at 2 chunks per paper.</div>
+      <div class="text-[11px] text-ink-400">Search combines title, keyword, vector and graph matches. The reranker refines their order when available.</div>
       <div class="flex items-center gap-2">
         <span class="text-[11px] text-ink-400">Linking to:</span>
         <select id="ms-select"
@@ -39,6 +39,10 @@
       </div>
     </div>
   </div>
+
+  {% with trash_label="Paper", trash_url="/api/rag/trash/papers" %}
+    {% include "_trash.html" %}
+  {% endwith %}
 
   <!-- Results -->
   <div id="results">
@@ -114,6 +118,7 @@ async function runSearch() {
   }
 
   out.innerHTML = `
+    ${data.rerank_warning ? `<div role="status" class="mb-3 text-sm text-amber-700 dark:text-amber-300">${escapeHtml(data.rerank_warning)}</div>` : ''}
     <div class="text-xs text-ink-500 dark:text-ink-400 mb-3">${data.total} ranked passages</div>
     <div class="space-y-3">
       ${data.results.map((r, i) => renderResult(r, i + 1)).join('')}
@@ -162,15 +167,13 @@ function renderResult(r, idx) {
 }
 
 async function deletePaper(paperId) {
-  if (!confirm(`Delete "${paperId}" and ALL its indexing — chunks, vectors, knowledge-graph entries, and the PDF file?\n\nThis cannot be undone.`)) return;
+  if (!confirm(`Move "${paperId}" to Paper trash? You can restore the paper, its saved clips, index and library files here.`)) return;
   try {
-    const r = await fetch('/api/rag/paper/' + encodeURIComponent(paperId), { method: 'DELETE' });
+    const r = await fetch('/api/rag/trash/papers/' + encodeURIComponent(paperId), { method: 'POST' });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
-    const g = d.graph || {};
-    const gpart = (g.entities_removed || g.entities_updated)
-      ? `, graph: -${g.entities_removed || 0} entities` : '';
-    toast(`Deleted ${paperId.slice(0, 28)} — ${d.chunks_removed} chunks${d.pdf_removed ? ', PDF' : ''}${gpart}`);
+    toast(`Moved ${paperId.slice(0, 28)} to Paper trash`);
+    document.getElementById('trash').dispatchEvent(new Event('refresh'));
     runSearch();   // refresh the result list
   } catch (e) { alert('Delete failed: ' + e.message); }
 }

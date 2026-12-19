@@ -1,0 +1,35 @@
+{% set field_class = 'w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400' %}
+<fieldset class="space-y-4 text-sm">
+  <legend class="font-medium">Authors and submission plans <span class="text-ink-400 font-normal">(optional)</span></legend>
+  {% if ms.unreadable %}
+  <p role="alert">The author or file list is unreadable. Saving is disabled to preserve the original record.</p>
+  {% endif %}
+  <label class="block">Authors <span class="text-xs text-ink-500">One per line, in byline order</span>
+    <textarea name="authors" rows="3" class="{{ field_class }}">{{ ms.authors }}</textarea>
+  </label>
+  <label class="block">Corresponding author
+    <input name="corresponding_author" type="text" class="{{ field_class }}" value="{{ ms.corresponding_author }}"
+           placeholder="Use the same name as in Authors" list="author-names">
+  </label>
+  <datalist id="author-names"></datalist>
+  <label class="block">Target journal
+    <input name="target_journal" type="text" class="{{ field_class }}" value="{{ ms.target_journal }}">
+  </label>
+  <label class="block">File links <span class="text-xs text-ink-500">One HTTP or HTTPS address per line</span>
+    <textarea name="file_links" rows="3" spellcheck="false" class="{{ field_class }}">{{ ms.file_links }}</textarea>
+  </label>
+  {% if ms.invalid_links %}<p role="alert">Check the saved file addresses. Only valid links can open.</p>{% endif %}
+  {% if ms.links %}<div>Saved files {% include "_manuscript_links.html" %}</div>{% endif %}
+</fieldset>
+<script>
+(() => {
+  const authors = document.querySelector('textarea[name="authors"]');
+  const names = document.getElementById('author-names');
+  function suggestAuthors() {
+    names.replaceChildren(...authors.value.split('\n').map(name => name.trim()).filter(Boolean)
+      .map(name => new Option(name, name)));
+  }
+  authors.addEventListener('input', suggestAuthors);
+  suggestAuthors();
+})();
+</script>

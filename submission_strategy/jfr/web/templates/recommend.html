@@ -13,7 +13,7 @@
         <option value="">— choose —</option>
         {% for m in manuscripts %}
         <option value="{{ m.id }}" {% if selected_ms and selected_ms.id == m.id %}selected{% endif %}>
-          {{ m.title[:40] }}
+          {{ m.title }}
         </option>
         {% endfor %}
       </select>

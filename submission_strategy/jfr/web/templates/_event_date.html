@@ -1,0 +1,15 @@
+{% macro event_date(id, name, value, estimated=False, event_id=None, published=False, required=False) %}
+  {% set month = value and value|length == 7 %}
+  <input id="{{ id }}" type="{{ 'month' if month else 'date' }}" name="{{ name }}"
+         value="{{ value or '' }}" {% if required or published %}required{% endif %}>
+  {% if not published %}
+    {% if event_id %}<input type="hidden" name="precision_{{ event_id }}" value="1">{% endif %}
+    <div class="pub-actions">
+      <label class="pub-checkbox"><input type="checkbox" {% if month %}checked{% endif %}
+        onchange="const field=document.getElementById('{{ id }}'), old=field.value; field.type=this.checked?'month':'date'; field.value=this.checked?old.slice(0,7):''">
+        Month only</label>
+      <label class="pub-checkbox"><input type="checkbox" name="{{ 'estimated_' ~ event_id if event_id else 'date_estimated' }}"
+        value="true" {% if estimated %}checked{% endif %}> Estimated</label>
+    </div>
+  {% endif %}
+{% endmacro %}

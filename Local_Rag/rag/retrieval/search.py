@@ -243,6 +243,8 @@ def search(
     reranker,
     top_k: int = FINAL_TOP_K,
     selected_paper_ids: list[str] = None,
+    *,
+    on_rerank_error=None,
 ) -> list[dict]:
     """
     Full hybrid retrieval pipeline.
@@ -251,6 +253,7 @@ def search(
     Returns list of chunk dicts with metadata.
     """
     from retrieval.rerank import rerank as do_rerank
+    from retrieval.remote import RemoteModelError
 
     conn = _open_db()
 
@@ -264,9 +267,18 @@ def search(
     finally:
         conn.close()
 
+    if selected_paper_ids:
+        allowed = set(selected_paper_ids)
+        candidates = [c for c in candidates if c['paper_id'] in allowed]
     if not candidates:
         return []
 
-    reranked = do_rerank(reranker, query, candidates, top_n=top_k * 2)
+    try:
+        reranked = do_rerank(reranker, query, candidates, top_n=top_k * 2)
+    except RemoteModelError:
+        if on_rerank_error is None:
+            raise
+        on_rerank_error("Reranker unavailable. Showing hybrid search results without reranking.")
+        reranked = candidates[:top_k * 2]
     diversified = _diversify(reranked, MAX_PER_PAPER, MIN_DIVERSE)
     return diversified[:top_k]

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./reference/themes.css";
 @import "./fonts.css";
+@import "../../submission_strategy/jfr/web/static/module-navigation.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -37,7 +38,7 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
-h1, h2, .bench-brand { font-family: var(--font-display); }
+h1, h2 { font-family: var(--font-display); }
 #app-content {
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 24px 24px;
@@ -53,57 +54,30 @@ html[data-bg="plain"] #app-content { background-image: none; }
   --nav-muted: var(--ink-muted);
   --nav-line: var(--line);
   --nav-signal: var(--signal);
-  background: var(--nav-surface);
-  color: var(--nav-ink);
-  border-bottom: 1px solid var(--nav-line);
-}
-.bench-brand { color: var(--nav-ink); }
-.bench-brand svg { color: var(--nav-signal); }
-.bench-workspaces a {
-  white-space: nowrap;
-  padding: 7px 12px;
-  border-radius: 6px;
+  background: color-mix(in srgb, var(--nav-surface) 45%, var(--ground));
   color: var(--nav-muted);
-  font-size: 13px;
-  font-weight: 500;
+  border-bottom-color: var(--nav-line);
 }
-.bench-workspaces a:hover { background: color-mix(in srgb, var(--nav-ink) 5%, transparent); }
-.bench-workspaces a[aria-current] {
-  color: var(--nav-signal);
-  background: color-mix(in srgb, var(--nav-signal) 8%, transparent);
-}
-.bench-sidebar {
-  flex: 0 0 212px;
-  width: 212px;
-  min-height: 0;
-  overflow-y: auto;
-  background: var(--surface);
-  border-right: 1px solid var(--line);
-  padding: 20px 12px;
-}
+.cmdk-row .module-icon { opacity: .85; }
 .bench-sidebar[hidden] { display: none; }
-.bench-sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 16px; }
-.bench-sidebar-heading h2 { font: 500 10px var(--font-mono); text-transform: uppercase; letter-spacing: .09em; color: var(--ink-muted); }
-.bench-navigation { display: flex; flex-direction: column; gap: 4px; }
-.bench-navigation a {
-  padding: 11px 12px;
-  border-left: 2px solid transparent;
-  border-radius: 5px;
-  color: var(--ink-muted);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.bench-navigation a[aria-current] { color: var(--signal-ink); background: var(--signal-wash); border-left-color: var(--signal); }
-.bench-navigation a:hover { color: var(--ink); background: var(--sunken); }
-.bench-utility:hover { color: var(--nav-signal); }
-.bench-utility { color: var(--nav-muted); white-space: nowrap; }
-.bench-tools-toggle, .bench-tools-close { border: 1px solid var(--line); border-radius: 5px; background: var(--raised); padding: 6px 10px; font-size: 12px; color: var(--ink-muted); }
-.bench-header :is(a,button):focus-visible, .bench-sidebar :is(a,button):focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+.bench-sidebar[data-collapsed="true"] { width: 60px; }
+.bench-sidebar[data-collapsed="true"] :is(.module-row, .module-brand) { padding-inline: 0; justify-content: center; }
+.bench-sidebar[data-collapsed="true"] .module-status { padding-inline: 0; }
+.bench-sidebar[data-collapsed="true"] .global-model-trigger { justify-content: center; }
+.bench-sidebar[data-collapsed="true"] :is(.bench-engine, .global-model-trigger) span:not(:first-child) { display: none; }
+.bench-sidebar .global-model-trigger { width: 100%; padding: 0; border: 0; }
+.bench-sidebar .global-model-trigger span { font-size: 10.5px; }
+.bench-sidebar .global-model-trigger span:nth-child(2) { white-space: nowrap; }
+.bench-sidebar .global-model-trigger span:nth-child(3) { margin-left: auto; }
+.bench-sidebar .global-model-popover { left: 0; bottom: calc(100% + 10px); top: auto; right: auto; }
+.bench-engine { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; font-size: 10.5px; }
+.bench-tools-toggle, .bench-tools-close { display: flex; align-items: center; gap: 6px; padding: 6px; color: var(--ink-muted); }
+.bench-tools-close { position: absolute; top: 20px; right: 8px; }
 .bench-tools-backdrop { position: fixed; inset: 0; z-index: 30; background: #0006; }
 @media(max-width:767px) {
-  .bench-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(260px, calc(100vw - 48px)); padding-top: 16px; box-shadow: 8px 0 30px #0003; }
+  .bench-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(260px, calc(100vw - 48px)); box-shadow: 8px 0 30px #0003; }
+  .bench-header .global-model-picker { flex: 1; }
+  .bench-header .global-model-trigger { max-width: 100%; }
 }
 
 .settings-section { border: 1px solid var(--line); border-radius: 10px; padding: 20px; background: var(--surface); }
@@ -197,9 +171,7 @@ html[data-bg="plain"] #app-content { background-image: none; }
 }
 
 /* Global command palette, based on latest's base.html. */
-.bench-search { display: inline-flex; align-items: center; gap: 8px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink-muted); }
-.bench-search:hover { border-color: var(--line-firm); color: var(--signal-ink); }
-.bench-search kbd, .home-toolbar kbd { font: 10px var(--font-mono); }
+.home-toolbar kbd { font: 10px var(--font-mono); }
 #cmdk {
   position: fixed; inset: 0; width: min(620px, calc(100vw - 32px)); max-height: 82dvh;
   margin: 12dvh auto auto; padding: 0; overflow-y: auto; background: var(--raised); color: var(--ink);

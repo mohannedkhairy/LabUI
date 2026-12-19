@@ -1,8 +1,8 @@
 """Remote embeddings and generative relevance scoring through LM Studio."""
-from concurrent.futures import ThreadPoolExecutor
 import math
 import os
 import threading
+import time
 
 import numpy as np
 import requests
@@ -15,6 +15,9 @@ class RemoteModelError(RuntimeError):
 
 
 class ModelClient:
+    timeout = (5, 180)
+    retries = 2
+
     def __init__(self, base_url, model, session=None):
         self.base_url = base_url.rstrip('/')
         self.model = model
@@ -30,13 +33,15 @@ class ModelClient:
             if token := os.environ.get('RAG_MODEL_API_KEY') or os.environ.get('LM_STUDIO_API_KEY'):
                 session.headers['Authorization'] = 'Bearer ' + token
             for scheme in ('http://', 'https://'):
-                session.mount(scheme, HTTPAdapter(max_retries=Retry(total=2, backoff_factor=.5, status_forcelist=[502,503,504], allowed_methods={'POST'})))
+                session.mount(scheme, HTTPAdapter(max_retries=Retry(total=self.retries, backoff_factor=.5, status_forcelist=[502,503,504], allowed_methods={'POST'})))
             self._clients.session = session
         return self._clients.session
 
-    def request(self, path, payload):
+    def request(self, path, payload, timeout=None):
         try:
-            response = self._session().post(self.base_url + path, json={'model': self.model, **payload}, timeout=(5, 180))
+            response = self._session().post(self.base_url + path, json={'model': self.model, **payload},
+                                            timeout=self.timeout if timeout is None else timeout,
+                                            allow_redirects=False)
             response.raise_for_status()
             result = response.json()
         except (requests.RequestException, ValueError) as exc:
@@ -105,8 +110,62 @@ class RemoteReranker(ModelClient):
     reference implementation's yes/(yes+no) probability.
     """
     device = 'remote'
+    timeout = (2, 6)
+    load_timeout = (2, 120)
+    retries = 0
+    probe_interval = 30
 
-    def score_pair(self, query, passage):
+    def __init__(self, base_url, model, session=None):
+        super().__init__(base_url, model, session)
+        self._slot = threading.Lock()
+        self._ready = False
+        self._next_probe = 0.
+
+    def _record(self, ready):
+        self._ready = ready
+        self._next_probe = time.monotonic() + self.probe_interval
+
+    def _model_needs_loading(self):
+        """LM Studio loads an idle model on its first request.
+
+        Its compatible API does not expose that state, so ask the native API
+        when available. A probe may then wait for the load instead of failing
+        on the short request timeout. Other servers and errors keep it short.
+        """
+        root = self.base_url[:-3] if self.base_url.endswith('/v1') else self.base_url
+        try:
+            response = self._session().get(root + '/api/v0/models', timeout=(2, 2), allow_redirects=False)
+            response.raise_for_status()
+            models = response.json().get('data', [])
+            for item in models:
+                if isinstance(item, dict) and item.get('id') == self.model:
+                    return item.get('state') in {'not-loaded', 'loading'}
+        except Exception:
+            pass
+        return False
+
+    def _probe(self):
+        timeout = self.load_timeout if self._model_needs_loading() else None
+        relevant = self.score_pair('What gas was used?', 'The experiment used nitrogen gas.', timeout=timeout)
+        unrelated = self.score_pair('What gas was used?', 'The recipe contains flour and butter.', timeout=timeout)
+        if relevant <= unrelated:
+            raise RemoteModelError('Remote reranker failed its relevance readiness check')
+        self._record(True)
+
+    def check_ready(self):
+        """Share the probe across status polls and never queue behind a search."""
+        if time.monotonic() < self._next_probe or not self._slot.acquire(blocking=False):
+            return self._ready
+        try:
+            if time.monotonic() >= self._next_probe:
+                self._probe()
+        except RemoteModelError:
+            self._record(False)
+        finally:
+            self._slot.release()
+        return self._ready
+
+    def score_pair(self, query, passage, timeout=None):
         body = self.request('/chat/completions', {
             'messages': [
                 {'role': 'system', 'content': 'Judge whether the Document meets the requirements based on the Query and the Instruct provided. Note that the answer can only be "yes" or "no".'},
@@ -114,16 +173,16 @@ class RemoteReranker(ModelClient):
             ],
             'max_tokens': 1, 'reasoning_effort': 'none', 'temperature': 0,
             'logprobs': True, 'top_logprobs': 20, 'stream': False,
-        })
+        }, timeout=timeout)
         try:
             choice = body['choices'][0]
             decision = choice['message']['content'].strip().lower()
             entry = choice['logprobs']['content'][0]
             top = {item['token']: float(item['logprob']) for item in entry['top_logprobs']}
             top.setdefault(entry['token'], float(entry['logprob']))
-        except (TypeError, KeyError, IndexError, ValueError) as exc:
+        except (TypeError, KeyError, IndexError, ValueError, AttributeError, OverflowError) as exc:
             raise RemoteModelError('The reranker did not return token probabilities') from exc
-        if decision not in {'yes', 'no'} or not top or any(not math.isfinite(v) or v > .0001 for v in top.values()):
+        if decision not in {'yes', 'no'} or not top or any(not isinstance(t, str) or not math.isfinite(v) or v > .0001 for t, v in top.items()):
             raise RemoteModelError('The reranker returned an invalid relevance decision')
         score = sum(math.exp(value) for token, value in top.items() if token.strip().lower() == 'yes')
         if score > 1.0001 or (decision == 'yes' and score == 0):
@@ -132,5 +191,21 @@ class RemoteReranker(ModelClient):
 
     def predict(self, pairs, **kwargs):
         from retrieval.workload import interactive_request
-        with interactive_request(), ThreadPoolExecutor(max_workers=2) as pool:
-            return np.asarray(list(pool.map(lambda pair: self.score_pair(*pair), pairs)), dtype=np.float32)
+        # LM Studio can terminate simultaneous requests. Stop on the first
+        # failure and discard partial scores rather than mixing ranking modes.
+        if not self._slot.acquire(blocking=False):
+            raise RemoteModelError('Remote reranker is busy')
+        try:
+            if not self._ready and time.monotonic() < self._next_probe:
+                raise RemoteModelError('Remote reranker is cooling down')
+            with interactive_request():
+                try:
+                    if not self._ready:
+                        self._probe()
+                    scores = [self.score_pair(*pair) for pair in pairs]
+                except RemoteModelError:
+                    self._record(False)
+                    raise
+                return np.asarray(scores, dtype=np.float32)
+        finally:
+            self._slot.release()

@@ -1,0 +1,154 @@
+/* Shared by the server shell and the desktop webview. */
+.module-icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.module-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 45%, var(--ground));
+  color: var(--ink-muted);
+  font: 400 12px/1.4 var(--font-sans);
+}
+.module-tabs { display: flex; align-items: center; gap: 5px; margin-right: auto; }
+.module-tabs a, .module-action, .module-search {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  min-height: 30px;
+  color: var(--ink-muted);
+}
+.module-tabs a { padding: 4px 11px; white-space: nowrap; }
+.module-action { min-width: 30px; }
+.module-search {
+  width: min(230px, 24vw);
+  justify-content: flex-start;
+  padding: 5px 10px;
+  border-color: var(--line);
+  background: var(--surface);
+  box-shadow: 0 1px 2px #00000008;
+}
+.module-search kbd {
+  margin-left: auto;
+  border-radius: 4px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  font: 10px/16px var(--font-mono);
+  padding-inline: 4px;
+}
+.module-sidebar {
+  width: 224px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: color-mix(in srgb, var(--surface) 80%, var(--ground));
+  border-right: 1px solid var(--line);
+}
+.module-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 19px 15px;
+  color: var(--ink);
+  font: 500 18px/1.1 var(--font-sans);
+  letter-spacing: -.04em;
+}
+.module-brand-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 37px;
+  height: 37px;
+  border-radius: 9px;
+  color: #faf8fc;
+  background: #231f27;
+  box-shadow: inset 0 0 0 1px #ffffff25, 0 1px 2px #0001;
+}
+.module-brand small {
+  display: block;
+  margin-top: 5px;
+  font: 400 9px/1.3 var(--font-sans);
+  letter-spacing: .11em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.module-group {
+  margin: 19px 13px 11px;
+  font: 400 10px/16px var(--font-mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.module-list, .module-footer { display: flex; flex-direction: column; padding: 0 7px 8px; gap: 2px; }
+.module-list { flex: 1; overflow-y: auto; min-height: 0; }
+.module-footer { border-top: 1px solid var(--line); padding-top: 9px; gap: 8px; }
+.module-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 32px;
+  flex: none;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink-muted);
+  font: 400 12.5px/18px var(--font-sans);
+  letter-spacing: -.01em;
+}
+.module-row .module-icon { width: 18px; height: 18px; }
+.module-collapse { font-size: 11px; color: var(--ink-faint); }
+.module-collapse .module-icon { width: 16px; height: 16px; margin-inline: 1px; }
+.module-tabs a:hover, .module-row:hover, .module-action:hover, .module-search:hover {
+  background: var(--sunken);
+  color: var(--ink);
+}
+.module-tabs a[aria-current], .module-action[aria-current], .module-row[aria-current] {
+  background: var(--raised);
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: 0 1px 2px #0000000a;
+}
+.module-row[aria-current] .module-icon { color: var(--signal-ink); }
+.module-row:focus-visible, .module-bar :is(a,button):focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: -2px;
+}
+.module-status {
+  padding: 9px 11px;
+  background: var(--surface);
+  color: var(--ink-muted);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: 400 11px/1.5 var(--font-sans);
+}
+@media (max-height: 660px) {
+  .module-brand { padding-block: 10px; }
+  .module-group { margin-block: 4px 6px; }
+  .module-footer { gap: 3px; padding-block: 4px; }
+}
+@media (max-width: 960px) {
+  .module-search { justify-content: center; width: 32px; padding: 0; }
+  .module-search :is(span, kbd) { display: none; }
+}
+@media (max-width: 767px) {
+  .module-bar { flex-wrap: wrap; gap: 5px; }
+  .module-tabs { order: 2; width: 100%; justify-content: space-between; gap: 2px; }
+  .module-tabs a { padding-inline: 5px; font-size: 11.5px; white-space: normal; text-align: center; }
+  .module-search { margin-left: auto; }
+  .module-row { min-height: 38px; }
+}

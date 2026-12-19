@@ -60,6 +60,7 @@ class RecommendationEntry:
     rationale: str = ""
     evidence_basis: str = 'unavailable'
     corpus_articles: int = 0
+    previously_rejected: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -82,6 +83,7 @@ class RecommendationEntry:
             "rationale": self.rationale,
             "evidence_basis": self.evidence_basis,
             "corpus_articles": self.corpus_articles,
+            "previously_rejected": self.previously_rejected,
         }
 
 
@@ -230,18 +232,26 @@ def _median_turnaround(conn: sqlite3.Connection, journal_id: str) -> Optional[in
 
 def build_user_history(conn: sqlite3.Connection, manuscript_id: str, journal_id: str) -> dict:
     rows = conn.execute(
-        """SELECT s.current_state, s.submitted_at
+        """SELECT s.manuscript_id, s.current_state
            FROM submission s
-           WHERE s.journal_id=? AND s.manuscript_id != ?
+           WHERE s.journal_id=?
            ORDER BY s.created_at DESC""",
-        (journal_id, manuscript_id),
+        (journal_id,),
     ).fetchall()
-    accepted = sum(1 for r in rows if r["current_state"] in {"accepted", "proofs", "published"})
-    rejected = sum(1 for r in rows if "rejected" in r["current_state"])
+    own = [r for r in rows if r["manuscript_id"] == manuscript_id]
+    other = [r for r in rows if r["manuscript_id"] != manuscript_id]
+    accepted_states = {"accepted", "proofs", "published"}
+    accepted = sum(1 for r in other if r["current_state"] in accepted_states)
+    rejected = sum(1 for r in other if "rejected" in r["current_state"])
     return {
-        "prior_submissions": len(rows),
+        "prior_submissions": len(other),
         "prior_acceptances": accepted,
         "prior_rejections": rejected,
+        "manuscript_submissions": len(own),
+        "manuscript_acceptances": sum(1 for r in own if r["current_state"] in accepted_states),
+        "manuscript_rejections": sum(1 for r in own if "rejected" in r["current_state"]),
+        "manuscript_withdrawn": sum(1 for r in own if r["current_state"] == "withdrawn"),
+        "manuscript_last_state": own[0]["current_state"] if own else None,
     }
 
 
@@ -262,7 +272,9 @@ def build_rationale(entry: RecommendationEntry) -> str:
     hist = entry.user_history
     if hist.get("prior_acceptances", 0) > 0:
         parts.append(f"prior acceptance at this venue")
-    if hist.get("prior_rejections", 0) > 0:
+    if hist.get("manuscript_rejections", 0) > 0:
+        parts.append("previously rejected for this manuscript — review rejection notes")
+    elif hist.get("prior_rejections", 0) > 0:
         parts.append(f"prior rejection — review rejection notes")
     return "; ".join(parts).capitalize() + "."
 
@@ -400,6 +412,7 @@ def recommend(
             median_turnaround_days=turnaround,
             evidence_basis=basis,
             corpus_articles=local['count'],
+            previously_rejected=history["manuscript_rejections"] > 0,
         )
         entry.score = round(
             ((dense_abs * 0.5 + lex_score * 0.25 + dense_claim * 0.25) + dispersion) if has_vectors
@@ -413,10 +426,15 @@ def recommend(
     passed = [c for c in candidates if c.policy.passed]
     failed = [c for c in candidates if not c.policy.passed]
     passed.sort(key=lambda x: (-x.score, x.journal_name))
+    ranked = [e for e in passed if not e.previously_rejected]
+    rejected = [e for e in passed if e.previously_rejected]
 
     results = []
-    for i, e in enumerate(passed[:top_n]):
+    for i, e in enumerate(ranked[:top_n]):
         e.rank = i + 1 if e.score > 0 else None
+        results.append(e)
+    for e in rejected:
+        e.rank = None
         results.append(e)
     for e in failed:
         e.rank = None

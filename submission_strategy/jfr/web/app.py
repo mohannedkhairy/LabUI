@@ -9,8 +9,9 @@ from __future__ import annotations
 import json
 import os
 import re
-from urllib.parse import quote, urlencode
-from contextlib import asynccontextmanager
+import sqlite3
+from urllib.parse import quote, urlencode, urlsplit
+from contextlib import asynccontextmanager, closing
 from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 from typing import Optional
@@ -23,6 +24,7 @@ from pydantic import BaseModel
 
 from jfr.config import get_settings, load_policy
 from jfr.db import get_conn
+from jfr.tracker import manuscript_details
 from jfr.db.schema import VALID_TRANSITIONS, TERMINAL_STATES
 
 
@@ -44,7 +46,7 @@ async def lifespan(app: FastAPI):
         # First-boot seed: load the starter journal set if the table is empty so a
         # fresh install has journals out of the box (users add more via /journals).
         try:
-            n = _conn0.execute("SELECT COUNT(*) FROM journal").fetchone()[0]
+            n = _conn0.execute("SELECT EXISTS(SELECT 1 FROM journal) OR EXISTS(SELECT 1 FROM journal_trash)").fetchone()[0]
             if n == 0 and _s.journals_yaml.exists():
                 from jfr.tracker import load_journals_from_yaml
                 loaded = load_journals_from_yaml(_conn0, _s.journals_yaml)
@@ -84,9 +86,10 @@ async def lifespan(app: FastAPI):
             print(f"[memory] restored vectors for {repaired} stored memories")
         print("[rag] loading configured reranker…")
         from retrieval.rerank import load_reranker, _DEVICE as rk_dev
-        rk = load_reranker()
-        print(f"[rag] reranker ready on {rk_dev}")
+        rk = load_reranker(allow_degraded=True)
         rag_routes.set_models(tok, mdl, rk)
+        print(f"[rag] reranker ready on {rk_dev}" if rag_routes.reranker_ready()
+              else "[rag] reranker unavailable, hybrid search active")
         rag_routes.start_auto_index()
         app.state.rag_ready = True
     except Exception as e:
@@ -109,7 +112,7 @@ async def lifespan(app: FastAPI):
         app.state.publication_scout.stop()
 
 
-app = FastAPI(title="jfr", version="0.1.0", docs_url="/api/docs", lifespan=lifespan)
+app = FastAPI(title="jfr", version="0.2.0", docs_url="/api/docs", lifespan=lifespan)
 if access_policy := os.environ.get('LABUI_ACCESS_POLICY'):
     from jfr.web.private_access import PrivateAccessMiddleware
     app.add_middleware(PrivateAccessMiddleware, policy_path=access_policy)
@@ -194,12 +197,21 @@ def health():
         pass
     rag_ready = bool(getattr(app.state, "rag_ready", False))
     runtime = getattr(app.state, "runtime", {"ready": False, "features": {}})
+    ranking = False
+    features = runtime["features"]
+    if rag_ready:
+        from jfr.web import rag_routes
+        ranking = rag_routes.reranker_ready()
+        features = rag_routes.retrieval_features(features, ranking)
+    usable = database_ready and rag_ready and runtime["ready"]
     return {
-        "status": "ok" if database_ready and rag_ready and runtime["ready"] else "degraded",
-        "version": "0.1.0",
+        "status": "ok" if usable and ranking else "degraded",
+        "reranker_ready": ranking,
+        "hybrid_fallback": usable and not ranking,
+        "version": "0.2.0",
         "database": database_ready,
         "rag": rag_ready,
-        "features": runtime["features"],
+        "features": features,
     }
 
 
@@ -229,6 +241,30 @@ def list_journals_api():
     conn = _conn()
     rows = conn.execute("SELECT * FROM journal ORDER BY name").fetchall()
     return [dict(r) for r in rows]
+
+
+@app.get("/api/journals/{journal_id}/edit")
+def journal_editor_api(journal_id: str):
+    from jfr.tracker.journal_edit import snapshot
+    with closing(_conn()) as conn:
+        try:
+            return snapshot(conn, journal_id)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+
+@app.patch("/api/journals/{journal_id}/edit")
+def edit_journal_api(journal_id: str, body: dict):
+    from jfr.tracker.journal_edit import edit, StaleJournal
+    with closing(_conn()) as conn:
+        try:
+            return edit(conn, journal_id, body)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except StaleJournal as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/api/journals/{journal_id}/stats")
@@ -269,7 +305,7 @@ def lookup_journals_online(q: str = ""):
             elif t.get("type") == "electronic":
                 issn_elec = t.get("value")
         issns = it.get("ISSN") or []
-        if not issn_print and issns:
+        if not issn_print and not issn_elec and issns:
             issn_print = issns[0]
         name = it.get("title") or ""
         if not name:
@@ -311,7 +347,8 @@ def add_journal_api(body: JournalAdd):
     if not name:
         raise HTTPException(400, "journal name is required")
     conn = _conn()
-    existing = {r["id"] for r in conn.execute("SELECT id FROM journal").fetchall()}
+    conn.execute("BEGIN IMMEDIATE")
+    existing = {r["id"] for r in conn.execute("SELECT id FROM journal UNION SELECT id FROM journal_trash")}
     jid = (body.id or "").strip() or _slug_journal_id(name)
     base, n = jid, 2
     while jid in existing:
@@ -332,18 +369,46 @@ def add_journal_api(body: JournalAdd):
     return {"id": jid, "name": name}
 
 
+@app.get("/api/trash/journals")
+def trashed_journals_api():
+    return [dict(row) for row in _conn().execute("""
+        SELECT j.id,j.name,(SELECT COUNT(*) FROM corpus_article_trash WHERE journal_id=j.id) AS article_count
+        FROM journal_trash j ORDER BY j.name,j.id""")]
+
+
+@app.post("/api/trash/journals/{journal_id}")
 @app.delete("/api/journals/{journal_id}")
 def delete_journal_api(journal_id: str):
-    conn = _conn()
-    if not conn.execute("SELECT 1 FROM journal WHERE id=?", (journal_id,)).fetchone():
-        raise HTTPException(404, "journal not found")
-    # Refuse if a submission references it (would orphan tracked history).
-    used = conn.execute("SELECT COUNT(*) AS c FROM submission WHERE journal_id=?", (journal_id,)).fetchone()
-    if used and used["c"]:
-        raise HTTPException(409, f"{used['c']} submission(s) reference this journal; cannot delete")
-    conn.execute("DELETE FROM corpus_article WHERE journal_id=?", (journal_id,))
-    conn.execute("DELETE FROM journal WHERE id=?", (journal_id,))
-    conn.commit()
+    with _conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        key = (journal_id,)
+        if not conn.execute("SELECT 1 FROM journal WHERE id=?", key).fetchone():
+            raise HTTPException(404, "Journal not found")
+        if conn.execute("SELECT 1 FROM submission WHERE journal_id=?", key).fetchone():
+            raise HTTPException(409, "A submission references this journal. Its history must be retained.")
+        try:
+            conn.execute("INSERT INTO journal_trash SELECT * FROM journal WHERE id=?", key)
+            conn.execute("INSERT INTO corpus_article_trash SELECT * FROM corpus_article WHERE journal_id=?", key)
+            conn.execute("DELETE FROM corpus_article WHERE journal_id=?", key)
+            conn.execute("DELETE FROM journal WHERE id=?", key)
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(409, "Journal is still referenced or already in Trash.") from exc
+    return {"ok": True}
+
+
+@app.post("/api/trash/journals/{journal_id}/restore")
+def restore_journal_api(journal_id: str):
+    with _conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        key = (journal_id,)
+        try:
+            if not conn.execute("INSERT INTO journal SELECT * FROM journal_trash WHERE id=?", key).rowcount:
+                raise HTTPException(404, "Journal not found in Trash")
+            conn.execute("INSERT INTO corpus_article SELECT * FROM corpus_article_trash WHERE journal_id=?", key)
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(409, "Journal or article conflicts with an existing record. Kept in Trash.") from exc
+        conn.execute("DELETE FROM corpus_article_trash WHERE journal_id=?", key)
+        conn.execute("DELETE FROM journal_trash WHERE id=?", key)
     return {"ok": True}
 
 
@@ -361,27 +426,57 @@ def get_manuscript_api(ms_id: str):
     m = _get(_conn(), ms_id)
     if not m:
         raise HTTPException(404, f"Manuscript {ms_id!r} not found")
-    return m
+    return {**m, "revision": manuscript_details.revision(m)}
 
 
-class ManuscriptCreate(BaseModel):
+class ManuscriptFields(BaseModel):
     title: str
     abstract: str
     principal_claim: str
+    authors: list[str] = []
+    corresponding_author: str = ""
+    target_journal: str = ""
+    file_links: list[str] = []
+
+
+class ManuscriptCreate(ManuscriptFields):
     techniques: list[str] = []
     figures: list[str] = []
     bibtex_key: Optional[str] = None
 
 
+class ManuscriptEdit(ManuscriptFields):
+    techniques: list[str]
+    bibtex_key: Optional[str]
+    base_revision: str
+
+
 @app.post("/api/manuscripts", status_code=201)
 def create_manuscript_api(body: ManuscriptCreate):
-    from jfr.tracker import create_manuscript as _create
-    conn = _conn()
-    ms_id = _create(
-        conn, body.title, body.abstract, body.principal_claim,
-        techniques=body.techniques, figures=body.figures, bibtex_key=body.bibtex_key,
-    )
+    from jfr.tracker import create_manuscript
+    try:
+        ms_id = create_manuscript(_conn(), **body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     return {"id": ms_id}
+
+
+@app.put("/api/manuscripts/{ms_id}")
+def edit_manuscript_api(ms_id: str, body: ManuscriptEdit):
+    from jfr.tracker import update_manuscript
+    if not all(item.strip() for item in (body.title, body.abstract, body.principal_claim, body.base_revision)):
+        raise HTTPException(422, "Include title, abstract, principal claim and revision.")
+    fields = body.model_dump(exclude_unset=True)
+    fields["bibtex_key"] = (body.bibtex_key or "").strip()
+    try:
+        update_manuscript(_conn(), ms_id, **fields)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except manuscript_details.StaleManuscript as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return get_manuscript_api(ms_id)
 
 
 # ── Recommendations API ────────────────────────────────────────────────────────
@@ -440,6 +535,10 @@ class SubmissionCreate(BaseModel):
     journal_id: str
     initial_state: str = 'drafting'
     occurred_on: Optional[str] = None
+    date_estimated: bool = False
+    rejection_reason: Optional[str] = None
+    manuscript_number: str = ''
+    revision_suffix: str = ''
 
 
 @app.post("/api/submissions", status_code=201)
@@ -447,7 +546,10 @@ def create_submission_api(body: SubmissionCreate):
     from jfr.tracker import create_submission as _create, WorkflowValidationError
     conn = _conn()
     try:
-        sub_id = _create(conn, body.manuscript_id, body.journal_id, initial_state=body.initial_state, occurred_on=body.occurred_on)
+        sub_id = _create(conn, body.manuscript_id, body.journal_id, initial_state=body.initial_state,
+                         occurred_on=body.occurred_on, manuscript_number=body.manuscript_number,
+                         revision_suffix=body.revision_suffix, date_estimated=body.date_estimated,
+                         rejection_reason=body.rejection_reason)
     except WorkflowValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
     except ValueError as exc:
@@ -457,10 +559,52 @@ def create_submission_api(body: SubmissionCreate):
     return {"id": sub_id}
 
 
+class IdentifiersRequest(BaseModel):
+    manuscript_number: Optional[str] = None
+    revision_suffix: Optional[str] = None
+
+
+@app.patch('/api/submissions/{sub_id}/identifiers')
+def submission_identifiers_api(sub_id: str, body: IdentifiersRequest):
+    from jfr.tracker import update_submission_identifiers, get_submission, WorkflowValidationError
+    conn = _conn()
+    try:
+        update_submission_identifiers(conn, sub_id, body.manuscript_number, body.revision_suffix)
+        return get_submission(conn, sub_id)
+    except WorkflowValidationError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    finally:
+        conn.close()
+
+
+class CorrectionRequest(BaseModel):
+    to_state: str
+    audit_note: str
+
+
+@app.post('/api/submissions/{sub_id}/correction')
+def submission_correction_api(sub_id: str, body: CorrectionRequest):
+    from jfr.tracker import correct_last_transition, get_submission, InvalidTransitionError, WorkflowValidationError
+    conn = _conn()
+    try:
+        correct_last_transition(conn, sub_id, body.to_state, body.audit_note)
+        return get_submission(conn, sub_id)
+    except (InvalidTransitionError, WorkflowValidationError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    finally:
+        conn.close()
+
+
 class TransitionRequest(BaseModel):
     to_state: str
     notes: Optional[str] = None
     occurred_on: Optional[str] = None
+    date_estimated: bool = False
+    rejection_reason: Optional[str] = None
 
 
 @app.post("/api/submissions/{sub_id}/transition")
@@ -468,7 +612,8 @@ def transition_submission_api(sub_id: str, body: TransitionRequest):
     from jfr.tracker import transition_submission as _transition, InvalidTransitionError, WorkflowValidationError
     conn = _conn()
     try:
-        _transition(conn, sub_id, body.to_state, notes=body.notes, occurred_on=body.occurred_on)
+        _transition(conn, sub_id, body.to_state, notes=body.notes, occurred_on=body.occurred_on,
+                    date_estimated=body.date_estimated, rejection_reason=body.rejection_reason)
     except (InvalidTransitionError, WorkflowValidationError) as e:
         raise HTTPException(422, str(e))
     except ValueError as e:
@@ -481,6 +626,7 @@ def transition_submission_api(sub_id: str, body: TransitionRequest):
 class TimelineEventDate(BaseModel):
     transition_id: int
     occurred_on: Optional[str]
+    date_estimated: Optional[bool] = None
 
 
 class TimelineDatesRequest(BaseModel):
@@ -495,7 +641,8 @@ def timeline_dates_api(sub_id: str, body: TimelineDatesRequest):
         raise HTTPException(422, 'Provide each timeline event once.')
     conn = _conn()
     try:
-        update_timeline_dates(conn, sub_id, dates)
+        estimated = {e.transition_id: e.date_estimated for e in body.dates if e.date_estimated is not None}
+        update_timeline_dates(conn, sub_id, dates, estimated)
         return get_submission(conn, sub_id)
     except WorkflowValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -543,19 +690,42 @@ def publications_api():
 
 # ── Template: Manuscripts ──────────────────────────────────────────────────────
 
+def _manuscript_view(row):
+    # Check stored links at render time too, including records imported from other tools.
+    view = {**row, "revision": manuscript_details.revision(row)}
+    for key in ("authors", "file_links"):
+        try:
+            items = json.loads(row.get(key + "_json", "[]"))
+            if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
+                raise ValueError
+            view[key] = "\n".join(items)
+            if key == "file_links":
+                view["links"] = [(link, urlsplit(link).hostname) for link in items
+                                 if manuscript_details.valid_file_link(link)]
+                view["invalid_links"] = len(view["links"]) != len(items)
+        except (ValueError, TypeError):
+            view["unreadable"] = True
+    return view
+
+
 @app.get("/manuscripts", response_class=HTMLResponse)
 def manuscripts_page(request: Request):
-    from jfr.tracker import list_manuscripts as _list
+    from jfr.tracker import list_manuscripts
+    records = list_manuscripts(_conn())
+    published = sum(row["is_published"] for row in records)
+    status = request.query_params.get("status", "")
+    if status not in ("published", "in-progress"):
+        status = ""
     return templates.TemplateResponse(request, "manuscripts.html", {
-        "manuscripts": _list(_conn()),
+        "manuscripts": [_manuscript_view(row) for row in records
+                        if not status or bool(row["is_published"]) == (status == "published")],
+        "status": status, "total": len(records), "published": published,
     })
 
 
 @app.get("/manuscripts/new", response_class=HTMLResponse)
 def manuscripts_new_form(request: Request):
-    return templates.TemplateResponse(request, "manuscript_new.html", {
-        "error": None,
-    })
+    return templates.TemplateResponse(request, "manuscript_new.html", {"ms": {}, "error": None})
 
 
 @app.get("/manuscripts/{ms_id}/edit", response_class=HTMLResponse)
@@ -565,9 +735,17 @@ def manuscripts_edit_form(request: Request, ms_id: str):
     if not ms:
         raise HTTPException(404, f"Manuscript {ms_id!r} not found")
     return templates.TemplateResponse(request, "manuscript_edit.html", {
-        "ms": ms,
-        "error": None,
+        "ms": _manuscript_view(ms), "error": None,
     })
+
+
+def _manuscript_form(form):
+    # Older forms omit these fields. A submitted blank explicitly clears one.
+    details = {}
+    for key in ("authors", "file_links", "corresponding_author", "target_journal"):
+        if key in form:
+            details[key] = form[key].splitlines() if key in ("authors", "file_links") else form[key]
+    return details
 
 
 @app.post("/manuscripts/{ms_id}/edit", response_class=HTMLResponse)
@@ -585,22 +763,36 @@ async def manuscripts_edit_submit(
     ms = get_manuscript(conn, ms_id)
     if not ms:
         raise HTTPException(404)
-    tech_list = [t.strip() for t in techniques.split(",") if t.strip()]
+    form = await request.form()
+    details = _manuscript_form(form)
+    revision = form.get("base_revision")
+    # A metadata-only edit must preserve imported technique names containing commas.
+    tech_list = None
+    if "techniques" in form and techniques != ", ".join(json.loads(ms["techniques_json"])):
+        tech_list = [t.strip() for t in techniques.split(",") if t.strip()]
     try:
+        if details and not revision:
+            raise manuscript_details.StaleManuscript("Reopen the manuscript before saving these details.")
         update_manuscript(
-            conn, ms_id,
-            title=title,
-            abstract=abstract,
-            principal_claim=principal_claim,
-            techniques=tech_list,
-            bibtex_key=bibtex_key or None,
+            conn, ms_id, title=title, abstract=abstract, principal_claim=principal_claim,
+            techniques=tech_list, bibtex_key=bibtex_key if "bibtex_key" in form else None,
+            base_revision=revision, **details,
         )
-    except Exception as e:
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        draft = _manuscript_view(ms)
+        draft.update(title=title, abstract=abstract, principal_claim=principal_claim, revision=revision)
+        if tech_list is not None:
+            draft["techniques_json"] = json.dumps(tech_list)
+        if "bibtex_key" in form:
+            draft["bibtex_key"] = bibtex_key
+        draft.update({key: form[key] for key in details})
+        stale = isinstance(exc, manuscript_details.StaleManuscript)
         return templates.TemplateResponse(request, "manuscript_edit.html", {
-            "ms": ms,
-            "error": str(e),
-        })
-    return RedirectResponse(f"/manuscripts", status_code=303)
+            "ms": draft, "error": str(exc), "stale": stale,
+        }, status_code=409 if stale else 422)
+    return RedirectResponse("/manuscripts", status_code=303)
 
 
 @app.post("/manuscripts/new", response_class=HTMLResponse)
@@ -613,21 +805,22 @@ async def manuscripts_new_submit(
     techniques: str = Form(""),
     bibtex_key: str = Form(""),
 ):
-    from jfr.tracker import create_manuscript as _create
-    conn = _conn()
+    from jfr.tracker import create_manuscript
+    form = await request.form()
     tech_list = [t.strip() for t in techniques.split(",") if t.strip()]
     try:
-        created_id = _create(
-            conn, title, abstract, principal_claim,
-            techniques=tech_list,
-            bibtex_key=bibtex_key or None,
-            ms_id=ms_id or None,
+        created_id = create_manuscript(
+            _conn(), title, abstract, principal_claim, techniques=tech_list,
+            bibtex_key=bibtex_key or None, ms_id=ms_id or None, **_manuscript_form(form),
         )
-    except Exception as e:
+    except (ValueError, sqlite3.IntegrityError) as exc:
         return templates.TemplateResponse(request, "manuscript_new.html", {
-            "error": str(e),
-        })
-    return RedirectResponse(f"/recommend?ms={created_id}", status_code=303)
+            "ms": {key: form[key] for key in ("ms_id", "title", "abstract", "principal_claim",
+                                              "techniques", "bibtex_key", "authors", "corresponding_author",
+                                              "target_journal", "file_links") if key in form},
+            "error": str(exc),
+        }, status_code=422)
+    return RedirectResponse("/recommend?" + urlencode({"ms": created_id}), status_code=303)
 
 
 # ── Template: Recommend ────────────────────────────────────────────────────────
@@ -688,6 +881,7 @@ def htmx_recommend(request: Request, ms_id: str, top: int = Query(10, ge=1, le=1
 @app.get("/submissions", response_class=HTMLResponse)
 def submissions_page(request: Request, ms: str = ''):
     from jfr.tracker import list_active_submissions, get_submission
+    from jfr.tracker.workflow import STAGES
     conn = _conn()
 
     active_raw = list_active_submissions(conn)
@@ -702,7 +896,10 @@ def submissions_page(request: Request, ms: str = ''):
 
     all_subs = conn.execute(
         """SELECT s.*, m.title as manuscript_title, j.name as journal_name,
-           (SELECT occurred_on FROM submission_transition t WHERE t.submission_id=s.id ORDER BY t.id LIMIT 1) AS started_on
+           (SELECT occurred_on FROM submission_transition t WHERE t.submission_id=s.id ORDER BY t.id LIMIT 1) AS started_on,
+           (SELECT date_estimated FROM submission_transition t WHERE t.submission_id=s.id ORDER BY t.id LIMIT 1) AS started_estimated,
+           (SELECT occurred_on FROM submission_transition t WHERE t.submission_id=s.id AND to_state='submitted' ORDER BY t.id LIMIT 1) AS submitted_on,
+           (SELECT date_estimated FROM submission_transition t WHERE t.submission_id=s.id AND to_state='submitted' ORDER BY t.id LIMIT 1) AS submitted_estimated
            FROM submission s
            JOIN manuscript m ON m.id = s.manuscript_id
            JOIN journal j ON j.id = s.journal_id
@@ -713,8 +910,9 @@ def submissions_page(request: Request, ms: str = ''):
     manuscript_count = len(manuscripts)
     unavailable = {row[0] for row in conn.execute("SELECT manuscript_id FROM submission WHERE current_state NOT IN ('rejected_desk','rejected_post_review','withdrawn')")}
     manuscripts = [m for m in manuscripts if m['id'] not in unavailable]
-    journals = [dict(row) for row in conn.execute('SELECT id,name FROM journal ORDER BY name')]
-    published_count = conn.execute("SELECT COUNT(*) FROM submission WHERE current_state='published'").fetchone()[0]
+    journals = [dict(row) for row in conn.execute('SELECT id,name,metadata_json FROM journal ORDER BY name')
+                if json.loads(row['metadata_json'] or '{}').get('active') is not False]
+    published_count = len({row["manuscript_id"] for row in all_subs if row["current_state"] == "published"})
     conn.close()
     return templates.TemplateResponse(request, "submissions.html", {
         "active": active,
@@ -722,6 +920,7 @@ def submissions_page(request: Request, ms: str = ''):
         'manuscripts': manuscripts, 'journals': journals, 'selected_ms': ms,
         'manuscript_count': manuscript_count,
         'published_count': published_count,
+        'path_labels': [label for _, label, _ in STAGES],
         'today': date.today().isoformat(),
     })
 
@@ -743,11 +942,14 @@ async def submissions_create(
     journal_id: str = Form(...),
     initial_state: str = Form('drafting'),
     occurred_on: Optional[str] = Form(None),
+    date_estimated: bool = Form(False),
+    rejection_reason: Optional[str] = Form(None),
 ):
     from jfr.tracker import create_submission as _create, WorkflowValidationError
     conn = _conn()
     try:
-        sub_id = _create(conn, manuscript_id, journal_id, initial_state=initial_state, occurred_on=occurred_on)
+        sub_id = _create(conn, manuscript_id, journal_id, initial_state=initial_state, occurred_on=occurred_on,
+                         date_estimated=date_estimated, rejection_reason=rejection_reason)
     except WorkflowValidationError as exc:
         raise HTTPException(422, str(exc)) from exc
     except ValueError as exc:
@@ -762,9 +964,11 @@ def submission_detail(request: Request, sub_id: str):
     return _submission_detail_response(request, sub_id)
 
 
-def _submission_detail_response(request, sub_id, *, timeline_error=None, timeline_values=None,
-                                transition_error=None, transition_values=None, status_code=200):
+def _submission_detail_response(request, sub_id, *, timeline_error=None, timeline_values=None, timeline_estimates=None,
+                                transition_error=None, transition_values=None,
+                                identifier_error=None, correction_error=None, status_code=200):
     from jfr.tracker import get_submission as _get
+    from jfr.tracker.workflow import REJECTION_REASONS
     conn = _conn()
 
     sub = _get(conn, sub_id)
@@ -782,6 +986,16 @@ def _submission_detail_response(request, sub_id, *, timeline_error=None, timelin
 
     allowed = VALID_TRANSITIONS.get(sub["current_state"], [])
     days_elapsed = _days_since(sub.get("submitted_at") or sub.get("created_at"))
+    correction_states = []
+    last_event = sub['transitions'][-1] if sub.get('transitions') else None
+    if last_event and sub['current_state'] == last_event['to_state'] and sub['current_state'] != 'published':
+        if last_event['from_state'] is None:
+            possible = [state for state in VALID_TRANSITIONS if state != 'published']
+        else:
+            possible = list(VALID_TRANSITIONS.get(last_event['from_state'], []))
+        correction_states = [state for state in possible
+                             if state not in {'published', last_event['to_state']}
+                             and not (state == 'resubmitted' and not sub['workflow']['can_resubmit'])]
 
     conn.close()
     return templates.TemplateResponse(request, "submission_detail.html", {
@@ -792,7 +1006,10 @@ def _submission_detail_response(request, sub_id, *, timeline_error=None, timelin
         "days_elapsed": days_elapsed,
         'workflow': sub['workflow'], 'today': date.today().isoformat(),
         'timeline_error': timeline_error, 'timeline_values': timeline_values or {},
+        'timeline_estimates': timeline_estimates or {}, 'reasons': REJECTION_REASONS,
         'transition_error': transition_error, 'transition_values': transition_values or {},
+        'identifier_error': identifier_error, 'correction_error': correction_error,
+        'correction_states': correction_states,
         'primary_actions': [s for s in allowed if s not in {'published','withdrawn','rejected_desk','rejected_post_review'}],
         'other_actions': [s for s in allowed if s in {'withdrawn','rejected_desk','rejected_post_review'}],
     }, status_code=status_code)
@@ -805,19 +1022,55 @@ async def submission_transition_form(
     to_state: str = Form(...),
     notes: str = Form(""),
     occurred_on: Optional[str] = Form(None),
+    date_estimated: bool = Form(False),
+    rejection_reason: Optional[str] = Form(None),
 ):
     from jfr.tracker import transition_submission as _transition, InvalidTransitionError, WorkflowValidationError
     conn = _conn()
     try:
-        _transition(conn, sub_id, to_state, notes=notes or None, occurred_on=occurred_on)
+        _transition(conn, sub_id, to_state, notes=notes or None, occurred_on=occurred_on,
+                    date_estimated=date_estimated, rejection_reason=rejection_reason if to_state.startswith('rejected_') else None)
     except (InvalidTransitionError, WorkflowValidationError) as e:
         return _submission_detail_response(request, sub_id, transition_error=str(e),
-                                           transition_values={'occurred_on': occurred_on or '', 'notes': notes}, status_code=422)
+                                           transition_values={'occurred_on': occurred_on or '', 'notes': notes,
+                                                              'date_estimated': date_estimated, 'reason': rejection_reason}, status_code=422)
     except ValueError as e:
         raise HTTPException(404, str(e))
     finally:
         conn.close()
     return RedirectResponse(f"/submissions/{sub_id}", status_code=303)
+
+
+@app.post('/submissions/{sub_id}/identifiers', response_class=HTMLResponse)
+async def submission_identifiers_form(request: Request, sub_id: str,
+                                      manuscript_number: str = Form(''), revision_suffix: str = Form('')):
+    from jfr.tracker import update_submission_identifiers, WorkflowValidationError
+    conn = _conn()
+    try:
+        update_submission_identifiers(conn, sub_id, manuscript_number, revision_suffix)
+    except WorkflowValidationError as exc:
+        return _submission_detail_response(request, sub_id, identifier_error=str(exc), status_code=422)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    finally:
+        conn.close()
+    return RedirectResponse(f'/submissions/{sub_id}', status_code=303)
+
+
+@app.post('/submissions/{sub_id}/correction', response_class=HTMLResponse)
+async def submission_correction_form(request: Request, sub_id: str,
+                                     to_state: str = Form(...), audit_note: str = Form('')):
+    from jfr.tracker import correct_last_transition, InvalidTransitionError, WorkflowValidationError
+    conn = _conn()
+    try:
+        correct_last_transition(conn, sub_id, to_state, audit_note)
+    except (InvalidTransitionError, WorkflowValidationError) as exc:
+        return _submission_detail_response(request, sub_id, correction_error=str(exc), status_code=422)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    finally:
+        conn.close()
+    return RedirectResponse(f'/submissions/{sub_id}#timeline', status_code=303)
 
 
 @app.post('/submissions/{sub_id}/timeline/dates')
@@ -836,10 +1089,11 @@ async def timeline_dates_form(request: Request, sub_id: str):
             dates[event_id] = str(value).strip() or None
     conn = _conn()
     try:
-        update_timeline_dates(conn, sub_id, dates)
+        estimated = {eid: f'estimated_{eid}' in form for eid in dates if f'precision_{eid}' in form}
+        update_timeline_dates(conn, sub_id, dates, estimated)
     except WorkflowValidationError as exc:
         return _submission_detail_response(request, sub_id, timeline_error=str(exc),
-                                           timeline_values=dates, status_code=422)
+                                           timeline_values=dates, timeline_estimates=estimated, status_code=422)
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
     finally:
@@ -973,6 +1227,7 @@ def journals_page(request: Request):
                FROM corpus_article WHERE journal_id=?""",
             (j["id"],),
         ).fetchone()
+        d["inactive"] = json.loads(d["metadata_json"] or "{}").get("active") is False
         d["article_count"] = counts["article_count"]
         d["embedded_count"] = counts["embedded_count"] or 0
         journals.append(d)

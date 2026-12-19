@@ -474,7 +474,7 @@ def projects_push_jfr(project_id: str):
     project = _handle(lambda: wr.get_project(conn, project_id))
     abstract = _handle(lambda: wr.abstract_text(conn, project_id))
     if not abstract:
-        raise HTTPException(400, "Add an abstract (a file named 'abstract', or any section with text) before pushing to JFR.")
+        raise HTTPException(400, "Add text to the abstract or first section before saving the manuscript.")
     claim = (project.get("principal_claim") or "").strip()
     if not claim:
         # Fall back to the first sentence of the abstract so the NOT NULL

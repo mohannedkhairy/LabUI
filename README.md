@@ -31,7 +31,10 @@ credentials, model weights, and local diagnostic reports stay outside Git.
   deduplicated reports with paper links, source abstracts, preprint labels, and
   source coverage; includes a **Scan now** button. See [scout details](docs/PUBLICATION_SCOUT.md).
 - **Research chat** (`/research/chat`) — ask questions across your library; answers stream with
-  inline `[n]` citations and a sources panel. The current chat also searches the web.
+  inline `[n]` citations and a sources panel. Standard WebUI chat also searches the web.
+- **[Project assistant](docs/PROJECT_ASSISTANT.md)** — in the WebUI and Rust desktop app,
+  select a manuscript or writing project, inspect linked experiments and review a question
+  before sending. Project questions exclude web search and shared research memory.
 - **Paper search** (`/research/search`) — hybrid BM25 + dense (bge-m3) retrieval, reranked.
 - **Knowledge graph** (`/research/graph`) — source-backed topic/paper connections,
   author/year search, related reading, library coverage checks, and optional
@@ -44,6 +47,10 @@ credentials, model weights, and local diagnostic reports stay outside Git.
   remain valid. See [writing citations](docs/WRITING_CITATIONS.md).
 - **Markdown + LaTeX math** — chat answers, notes, and experiment results render Markdown with
   KaTeX, so inline `$E = mc^2$` and display `$$\frac{a}{b}$$` math typeset properly.
+- **Manuscripts** (`/manuscripts`) — add authors in byline order, one per line.
+  Choose the corresponding author by name. A target journal records a plan and
+  leaves submission history unchanged. Paste one HTTP or HTTPS file link per
+  line. Anyone with access to the record can see the links.
 - **Journal-Fit** (`/journals`, `/manuscripts`) — match a manuscript to candidate journals.
   Ships with a starter set of 23 venues; add more from the **/journals** page by searching
   online (Crossref, by name or ISSN) or entering them manually.
@@ -99,6 +106,7 @@ After setup, run the Python regression suite and optional Node behavior checks:
 PYTHONPATH=.:submission_strategy:Local_Rag/rag submission_strategy/.venv/bin/python \
   -c 'import unittest, uvloop; uvloop.install(); unittest.main(module=None, argv=["unittest", "discover", "-s", "tests"])'
 node tests/knowledge.test.cjs
+node tests/project_assistant.test.cjs
 node tests/workspaces.test.cjs
 node tests/writing_citations.test.cjs
 ```
@@ -227,9 +235,16 @@ Open **Submissions** to start a journal attempt for a manuscript. Its workspace 
 graphical publication path, the current stage, available next actions, reviewer
 responses grouped by round, and a dated history of decisions and progress notes.
 
-The path is drafting → internal review → supervisor approval → submission → peer
-review ↔ revisions → acceptance → optional proofs → publication. Revisions may
-repeat. Each reviewer comment in the current round needs a response and an
+The **Manuscripts** registry has All, In progress and Published filters. A
+manuscript counts once, even after multiple attempts. It stays in progress
+until a journal attempt is marked Published. Active submissions count open
+journal attempts separately.
+
+The publication path goes from draft through internal review, supervisor
+approval, submission and peer review. When a journal requests changes,
+**Revisions** is followed by **Revision submitted**. The journal can start
+another review round or accept the revision. Proofs are optional between
+acceptance and publication. Each reviewer comment in the current round needs a response and an
 addressed check before recording a resubmission. Rejections and withdrawals keep
 their history, and allow a new journal attempt for the manuscript.
 

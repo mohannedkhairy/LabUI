@@ -18,14 +18,12 @@ def _detect_device() -> str:
 _DEVICE = 'remote' if RERANK_PROVIDER == 'lmstudio' else _detect_device()
 
 
-def load_reranker():
+def load_reranker(*, allow_degraded=False):
     if RERANK_PROVIDER == 'lmstudio':
-        from retrieval.remote import RemoteReranker
+        from retrieval.remote import RemoteModelError, RemoteReranker
         model = RemoteReranker(RERANK_BASE_URL, RERANKER_MODEL)
-        scores = model.predict([('What gas was used?', 'The experiment used nitrogen gas.'),
-                                ('What gas was used?', 'The recipe contains flour and butter.')])
-        if scores[0] <= scores[1]:
-            raise ValueError('Remote reranker failed its relevance readiness check')
+        if not model.check_ready() and not allow_degraded:
+            raise RemoteModelError('Remote reranker failed its relevance readiness check')
         return model
     if RERANK_PROVIDER != 'local':
         raise ValueError(f'Unknown reranker provider: {RERANK_PROVIDER}')

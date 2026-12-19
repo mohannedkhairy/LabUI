@@ -16,6 +16,7 @@ import httpx
 
 from .sources import (
     SOURCES,
+    TERMS,
     Paper,
     SourceClient,
     normalize_doi,
@@ -37,7 +38,7 @@ CREATE TABLE IF NOT EXISTS scout_run (
     id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, heartbeat TEXT NOT NULL,
     finished_at TEXT, status TEXT NOT NULL, sources_json TEXT NOT NULL DEFAULT '{}',
     new_count INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
-    window_start TEXT, window_end TEXT
+    window_start TEXT, window_end TEXT, trigger_source TEXT
 );
 CREATE TABLE IF NOT EXISTS source_checkpoint (
     source TEXT PRIMARY KEY, checked_through TEXT NOT NULL
@@ -97,8 +98,9 @@ class Scout:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as conn:
             conn.executescript(DDL)
+            conn.execute("BEGIN IMMEDIATE")
             columns = {row[1] for row in conn.execute("PRAGMA table_info(scout_run)")}
-            for name in ("window_start", "window_end"):
+            for name in ("window_start", "window_end", "trigger_source"):
                 if name not in columns:
                     conn.execute(f"ALTER TABLE scout_run ADD COLUMN {name} TEXT")
             conn.execute("INSERT OR IGNORE INTO schedule VALUES(1,?)", (self.clock().isoformat(),))
@@ -114,10 +116,10 @@ class Scout:
         finally:
             conn.close()
 
-    def _claim(self, due=False):
-        now = self.clock()
+    def _claim(self, due=False, *, interactive=False):
         with self.connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            now = self.clock()
             active = conn.execute("SELECT * FROM scout_run WHERE status='running' ORDER BY id DESC LIMIT 1").fetchone()
             if active:
                 if datetime.fromisoformat(active["heartbeat"]) + LEASE > now:
@@ -130,9 +132,21 @@ class Scout:
             if due and datetime.fromisoformat(next_run) > now:
                 return None
             since, until = publication_week(now)
-            return conn.execute("""INSERT INTO scout_run(started_at,heartbeat,status,window_start,window_end)
-                                VALUES(?,?,'running',?,?)""",
-                                (now.isoformat(), now.isoformat(), since.isoformat(), until.isoformat())).lastrowid
+            if interactive and not due:
+                latest = conn.execute("SELECT * FROM scout_run ORDER BY id DESC LIMIT 1").fetchone()
+                if (latest and latest["status"] == "done" and latest["finished_at"]
+                        and latest["window_start"] == since.isoformat() and latest["window_end"] == until.isoformat()
+                        and timedelta(0) <= now - datetime.fromisoformat(latest["finished_at"]) < timedelta(seconds=30)):
+                    # Desktop may have scanned the same database with different phrases.
+                    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scout_run_terms'").fetchone():
+                        return None
+                    snapshot = conn.execute("SELECT terms_json FROM scout_run_terms WHERE run_id=?", (latest["id"],)).fetchone()
+                    if not snapshot or json.loads(snapshot[0]) == list(TERMS):
+                        return None
+            return conn.execute("""INSERT INTO scout_run(started_at,heartbeat,status,window_start,window_end,trigger_source)
+                                VALUES(?,?,'running',?,?,?)""",
+                                (now.isoformat(), now.isoformat(), since.isoformat(), until.isoformat(),
+                                 "scheduled" if due else "manual" if interactive else "maintenance")).lastrowid
 
     def _heartbeat(self, run_id):
         if self._stop.is_set():
@@ -204,12 +218,12 @@ class Scout:
             with self.client_factory() as http:
                 client = SourceClient(http, heartbeat=lambda: self._heartbeat(run_id))
                 for name, method in SOURCES.items():
-                    count = added = rejected = 0
+                    count = added = rejected = off_topic = 0
                     # Publication dates, not indexing/checkpoint dates, define
                     # every scan, retry, manual run, and startup catch-up.
                     outcome = {"status": "running", "checked": 0, "added": 0,
                                "since": since.isoformat(), "through": until.isoformat(),
-                               "rejected_dates": 0, "error": ""}
+                               "rejected_dates": 0, "rejected_topic": 0, "error": ""}
                     outcomes[name] = outcome
                     self._progress(run_id, outcomes)
                     try:
@@ -217,6 +231,9 @@ class Scout:
                             count += 1
                             if not in_publication_window(paper.published, since, until):
                                 rejected += 1
+                                continue
+                            if not paper.relevant():
+                                off_topic += 1
                                 continue
                             with self.connection() as conn:
                                 added += int(self._save(conn, run_id, paper))
@@ -229,7 +246,7 @@ class Scout:
                     except Exception as exc:  # noqa: BLE001 - one broken source must not discard the other sources
                         log.warning("Publication scout: %s failed: %s", name, exc)
                         outcome.update(status="error", error=str(exc)[:500])
-                    outcome.update(checked=count, added=added, rejected_dates=rejected)
+                    outcome.update(checked=count, added=added, rejected_dates=rejected, rejected_topic=off_topic)
                     self._progress(run_id, outcomes)
         except Exception as exc:
             log.exception("Publication scout failed")
@@ -263,7 +280,7 @@ class Scout:
         return run_id
 
     def trigger(self, *, due=False):
-        run_id = self._claim(due)
+        run_id = self._claim(due, interactive=True)
         if run_id is None:
             return None
         self._worker_run_id = run_id

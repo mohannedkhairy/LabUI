@@ -16,7 +16,7 @@ from urllib.parse import quote, unquote, urlsplit
 import httpx
 
 TERMS = ("nanobubble", "nano bubbles", "ultrafine bubbles", "ultra fine bubbles")
-TOPIC = re.compile(r"\b(?:nano[\s\-‐‑–]*bubbles?|ultra[\s\-‐‑–]*fine[\s-]+(?:gas[\s-]+)?bubbles?)\b", re.IGNORECASE)
+TOPIC = re.compile(r"\b(?:nano(?:[\s\-‐‑–—]+gas[\s\-‐‑–—]+|[\s\-‐‑–—]*)|ultra[\s\-‐‑–—]*fine[\s\-‐‑–—]+(?:gas[\s\-‐‑–—]+)?)bubbles?\b", re.IGNORECASE)
 PAGE_SIZE = 100
 MAX_PAGES = 20
 
@@ -74,7 +74,7 @@ class Paper:
     kind: str = "article"
 
     def relevant(self) -> bool:
-        return bool(self.title and TOPIC.search(self.title + " " + self.abstract))
+        return bool(self.title.strip() and (TOPIC.search(self.title) or TOPIC.search(self.abstract)))
 
 
 class SourceClient:

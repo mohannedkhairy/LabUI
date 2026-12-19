@@ -98,7 +98,10 @@ def validate_search(source, base_url):
     response = session.post(base_url + '/api/rag/search',
                             json={'query':row[1], 'selected_paper_ids':[row[0]], 'top_k':1}, timeout=240)
     response.raise_for_status()
-    results = response.json().get('results')
+    payload = response.json()
+    if payload.get('rerank_warning'):
+        raise RuntimeError('The upgraded vector search could not verify reranking')
+    results = payload.get('results')
     if not results or any(result.get('paper_id') != row[0] for result in results):
         raise RuntimeError('The upgraded vector search failed its real-paper scope check')
 

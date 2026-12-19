@@ -78,10 +78,62 @@ class RemoteModelTests(unittest.TestCase):
         self.assertEqual(ranker.score_pair('Question','Unrelated passage'),0)
 
     def test_missing_probabilities_or_wrong_model_are_errors(self):
-        for body in [{'choices':[{'message':{'content':'yes'},'logprobs':None}]}, {'model':'other','choices':[]}]:
+        for body in [{'choices':[{'message':{'content':'yes'},'logprobs':None}]},
+                     {'choices':[{'message':{'content':None}}]}, {'model':'other','choices':[]}]:
             session = Mock();session.post.return_value=response(body)
             with self.subTest(body=body), self.assertRaises(RemoteModelError):
                 RemoteReranker('http://test/v1','rank-test',session=session).score_pair('Q','D')
+
+    def test_rerank_failure_stops_batch_and_recovery_requires_relevance(self):
+        model = RemoteReranker('http://test/v1', 'test')
+        with patch('retrieval.remote.time.monotonic', return_value=1) as clock, \
+             patch.object(model, 'score_pair', side_effect=[
+                 .9, .1, .8, RemoteModelError('offline'), .2, .2, .8, .1, .7]) as score:
+            self.assertTrue(model.check_ready())
+            with self.assertRaises(RemoteModelError):
+                model.predict([('q','p')] * 40)
+            self.assertFalse(model.check_ready())
+            with self.assertRaises(RemoteModelError):
+                model.predict([('q','p')])
+            self.assertEqual(score.call_count, 4)
+            clock.return_value = 32
+            self.assertFalse(model.check_ready())
+            clock.return_value = 63
+            self.assertAlmostEqual(model.predict([('q','p')])[0], .7)
+            self.assertTrue(model.check_ready())
+            self.assertEqual(score.call_count, 9)
+            with model._slot, self.assertRaisesRegex(RemoteModelError, 'busy'):
+                model.predict([('q','p')])
+            self.assertTrue(model.check_ready())
+
+    def test_probe_waits_for_an_unloaded_model_only(self):
+        session = Mock()
+        native = Mock()
+        native.json.return_value = {'data': [{'id': 'rank-test', 'state': 'not-loaded'}]}
+        session.get.return_value = native
+        model = RemoteReranker('http://test/v1', 'rank-test', session=session)
+        with patch.object(model, 'score_pair', side_effect=[.9, .1]) as score:
+            self.assertTrue(model.check_ready())
+        self.assertEqual(score.call_args_list[0].kwargs['timeout'], model.load_timeout)
+        self.assertEqual(session.get.call_args.args[0], 'http://test/api/v0/models')
+        native.json.return_value = {'data': [{'id': 'rank-test', 'state': 'loaded'}]}
+        model._next_probe = 0
+        with patch.object(model, 'score_pair', side_effect=[.9, .1]) as score:
+            self.assertTrue(model.check_ready())
+        self.assertIsNone(score.call_args_list[0].kwargs['timeout'])
+        session.get.side_effect = RemoteModelError('native api unavailable')
+        model._next_probe = 0
+        with patch.object(model, 'score_pair', side_effect=[.9, .1]) as score:
+            self.assertTrue(model.check_ready())
+        self.assertIsNone(score.call_args_list[0].kwargs['timeout'])
+
+    def test_failed_probe_is_only_optional_for_web_startup(self):
+        from retrieval import rerank
+        with patch.object(rerank, 'RERANK_PROVIDER', 'lmstudio'), \
+             patch.object(RemoteReranker, 'score_pair', side_effect=RemoteModelError('offline')):
+            with self.assertRaises(RemoteModelError):
+                rerank.load_reranker()
+            self.assertFalse(rerank.load_reranker(allow_degraded=True).check_ready())
 
 
 class WorkloadTests(unittest.TestCase):
@@ -212,6 +264,10 @@ class VectorMigrationTests(unittest.TestCase):
         self.assertEqual(controls.call_args.args, ('start', 'labui-library-import.service'))
 
     def test_live_cutover_search_rejects_empty_or_out_of_scope_results(self):
+        with patch.object(complete_gpu_upgrade.requests, 'Session') as factory:
+            factory.return_value.post.return_value = response({'results':[{'paper_id':'p'}], 'rerank_warning':'offline'})
+            with self.assertRaisesRegex(RuntimeError, 'reranking'):
+                complete_gpu_upgrade.validate_search(self.source, 'http://test')
         for results in ([], [{'paper_id':'another-paper'}]):
             with self.subTest(results=results), patch.object(complete_gpu_upgrade.requests, 'Session') as factory:
                 factory.return_value.post.return_value = response({'results':results})
@@ -249,6 +305,25 @@ class VectorMigrationTests(unittest.TestCase):
 
 
 class GraphRetrievalTests(unittest.TestCase):
+    def test_hybrid_fallback_is_opt_in_and_preserves_scope_and_order(self):
+        from retrieval import search
+        model = Mock()
+        model.predict.side_effect = RemoteModelError('provider failed')
+        chunks = [dict(paper_id=p, text=p) for p in ['other','second','first']]
+        with patch.object(search, '_open_db'), patch.object(search, '_title_search', return_value=[]), \
+             patch.object(search, '_bm25_search', return_value=[]), patch.object(search, '_dense_search', return_value=[]), \
+             patch.object(search, '_graph_search', return_value=[]), patch.object(search, '_fetch_chunks', return_value=chunks):
+            args = ('q', np.array([1,0]), model, 1, ['first','second'])
+            with self.assertRaises(RemoteModelError):
+                search.search(*args)
+            warnings = []
+            self.assertEqual(search.search(*args, on_rerank_error=warnings.append), [chunks[1]])
+            self.assertIn('without reranking', warnings[0])
+            self.assertNotIn('other', str(model.predict.call_args))
+            model.predict.side_effect = ValueError('coding error')
+            with self.assertRaises(ValueError):
+                search.search(*args, on_rerank_error=warnings.append)
+
     def test_graph_candidates_respect_selected_papers(self):
         from retrieval import graph, search
         with tempfile.TemporaryDirectory() as temporary:

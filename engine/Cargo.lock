@@ -1746,7 +1746,7 @@ dependencies = [
 
 [[package]]
 name = "labui-api"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -1783,7 +1783,7 @@ dependencies = [
 
 [[package]]
 name = "labui-chat"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -1806,7 +1806,7 @@ dependencies = [
 
 [[package]]
 name = "labui-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "cc",
@@ -1822,7 +1822,7 @@ dependencies = [
 
 [[package]]
 name = "labui-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1838,7 +1838,7 @@ dependencies = [
 
 [[package]]
 name = "labui-ingest"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1863,7 +1863,7 @@ dependencies = [
 
 [[package]]
 name = "labui-journals"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1887,7 +1887,7 @@ dependencies = [
 
 [[package]]
 name = "labui-knowledge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "fancy-regex",
@@ -1907,7 +1907,7 @@ dependencies = [
 
 [[package]]
 name = "labui-lab"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1923,7 +1923,7 @@ dependencies = [
 
 [[package]]
 name = "labui-retrieval"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1942,7 +1942,7 @@ dependencies = [
 
 [[package]]
 name = "labui-scout"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1964,7 +1964,7 @@ dependencies = [
 
 [[package]]
 name = "labui-writing"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "fancy-regex",
@@ -3532,7 +3532,7 @@ dependencies = [
 
 [[package]]
 name = "spike-search"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",

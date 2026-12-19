@@ -144,10 +144,11 @@ class WorkspaceRoutesTests(unittest.TestCase):
         self.assertEqual(data['tasks'][0]['id'],'overdue')
         self.assertEqual(len(data['preparation']),2)
         self.assertEqual(data['results'][0]['name'],'Completed experiment')
+        self.assertEqual(data['results'][0]['manuscript_title'],'Linked manuscript')
         html = self.client.get('/spaces/lab').text
         self.assertIn('Prepare saline solutions',html)
         self.assertIn('/plan?open=experiment:planned',html)
-        self.assertIn('Linked manuscript',html)
+        self.assertIn('Manuscript · Linked manuscript',html.split('Recent results')[-1])
         self.assertNotIn('Finished task',html)
         self.assertEqual(self.conn.total_changes,before)
 
@@ -188,6 +189,29 @@ class WorkspaceRoutesTests(unittest.TestCase):
         self.assertIn('/submissions/s',html)
         self.assertIn('Surface Science',html)
         self.assertNotIn('id="scout-panel"',html)
+
+    def test_writing_counts_distinct_manuscripts_before_limiting_recent_rows(self):
+        self.conn.execute("INSERT INTO journal(id,name,publisher,publisher_family) VALUES('j','Test','Press','press')")
+        histories = [
+            [], ['rejected_desk'], ['withdrawn'], ['accepted'], ['proofs'],
+            ['rejected_post_review', 'submitted'], [], ['rejected_desk', 'published'],
+            ['published', 'published'],  # duplicate legacy publication rows
+        ]
+        for i, states in enumerate(histories):
+            self.conn.execute("""INSERT INTO manuscript(id,title,abstract,principal_claim,created_at,updated_at)
+                VALUES(?,?,'A','B','1',?)""", (str(i), f'Study {i}', str(i)))
+            for j, state in enumerate(states):
+                self.conn.execute("""INSERT INTO submission(id,manuscript_id,journal_id,current_state,created_at,updated_at)
+                    VALUES(?,?,'j',?,'1','1')""", (f's{i}-{j}', str(i), state))
+        self.conn.commit()
+        data = workspace_routes.writing_overview(self.db, self.paths)
+        self.assertEqual((data['manuscript_count'], data['in_progress_count'], data['published_count']), (9, 7, 2))
+        self.assertEqual(data['active_count'], 3)
+        self.assertEqual([m['is_published'] for m in data['manuscripts']], [1, 1, 0])
+        page = self.client.get('/spaces/writing').text
+        self.assertIn('7 in progress · 2 published', page)
+        self.assertNotIn('Preparing for publication', page)
+        self.assertIn('2 published papers', page)
 
     def test_global_search_finds_saved_items_across_all_spaces(self):
         self.seed_lab()

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type ReadyResponse } from "../api";
 import type { Workspace } from "../navigation";
+import ModuleIcon from "../components/ModuleIcon";
 import { workspaces } from "../reference/webui.json";
 import type { FollowLink } from "./DashboardPage";
 import { ScoutOverview } from "./ScoutPage";
@@ -56,9 +57,10 @@ export function WorkspaceContent({ workspace, follow, writable, data, failed, re
     <a key={href} href={href} className={className} onClick={e => follow(e, href)}>{text}</a>;
   const action = ({ href, label }: typeof space.primary, primary = false) => {
     const classes = primary ? "home-toolbar home-signal" : "home-toolbar";
+    const content = <><ModuleIcon name={href} size={14} />{label}</>;
     return !writable && (space.id === "lab" || !primary)
-      ? <button className={classes} disabled title="Requires write access">{label}</button>
-      : link(href, label, classes);
+      ? <button className={classes} disabled title="Requires write access">{content}</button>
+      : link(href, content, classes);
   };
   const stat = (href: string, label: string, count: number, note: string, warning = false) =>
     <a href={href} className="home-tile home-hover" onClick={e => follow(e, href)}>

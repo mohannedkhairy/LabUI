@@ -24,7 +24,7 @@ def status(request: Request):
 def scan(request: Request):
     scout = get_scout(request)
     run_id = scout.trigger()
-    return JSONResponse({"started": run_id is not None, "run_id": run_id, "running": True},
+    return JSONResponse({"started": run_id is not None, "run_id": run_id, "running": run_id is not None or scout.status()["running"]},
                         status_code=202 if run_id is not None else 200)
 
 

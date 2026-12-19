@@ -801,7 +801,7 @@ def view_stalled(
     stalled = []
     for s in subs:
         ref = s.get("submitted_at") or s.get("updated_at") or s.get("created_at")
-        if not ref:
+        if not ref or len(ref) == 7:  # Month-only dates have no exact elapsed day count.
             continue
         dt = datetime.fromisoformat(ref.replace("Z", "+00:00"))
         elapsed = (now - dt).days

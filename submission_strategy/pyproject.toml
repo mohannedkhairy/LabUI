@@ -1,6 +1,6 @@
 [project]
 name = "jfr"
-version = "0.1.0"
+version = "0.2.0"
 description = "Journal-Fit Recommender and Submission Tracker"
 requires-python = ">=3.12"
 dependencies = [

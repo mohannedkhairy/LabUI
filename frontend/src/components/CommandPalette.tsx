@@ -3,6 +3,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api, type ReadyResponse } from "../api";
 import { fonts, palettes, setAppearance, type Appearance } from "../appearance";
 import { NAV, WORKSPACES, type Workspace } from "../navigation";
+import ModuleIcon from "./ModuleIcon";
 
 export const searchShortcut = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 export type RecordHit = { label: string; sub: string; tag: string; href: string };
@@ -146,12 +147,13 @@ export default function CommandPalette({ workspace, navigate, close }: {
           ref={input} autoComplete="off" spellCheck={false} maxLength={120} value={query}
           placeholder="Search pages, papers, tasks, and writing projects…"
           onChange={e => { setQuery(e.target.value); setIndex(0); setNotice(""); }} />
-        <button type="button" className="cmdk-close" aria-label="Close search" onClick={close}>×</button>
+        <button type="button" className="cmdk-close" aria-label="Close search" onClick={close}><ModuleIcon name="Close" /></button>
       </div>
       <div id="cmdk-list" role="listbox" aria-label="Commands and records" aria-busy={records.busy}>
         {items.map((item, i) => <div key={i} id={"cmdk-" + i} role="option" aria-selected={i === active}
           className="cmdk-row" onMouseMove={() => { if (active !== i) setIndex(i); }}
           onMouseDown={e => e.preventDefault()} onClick={() => choose(item)}>
+          {"href" in item && <ModuleIcon name={item.href} />}
           <span className="min-w-0 flex-1"><span className="block truncate">{item.label}</span>
             {item.sub && <span className="cmdk-sub block truncate">{item.sub}</span>}</span>
           <span className="cmdk-tag">{item.tag}</span>

@@ -42,7 +42,7 @@ if str(_LOCAL_RAG_DIR) not in sys.path:
     sys.path.insert(0, str(_LOCAL_RAG_DIR))
 
 from config import (  # noqa: E402  — comes from Local_Rag/rag/config.py
-    OLLAMA_BASE_URL, GEN_MODEL, GEN_MODEL_ALIAS, GEN_MODEL_PREFER, GEN_PROVIDER,
+    OLLAMA_BASE_URL, GEN_MODEL, GEN_MODEL_ALIAS, GEN_MODEL_PREFER, GEN_PROVIDER, GEN_PROVIDER_ID,
     DB_PATH, SUMMARIES_DIR, FINAL_TOP_K, NOTES_DIR, PARSED_DIR, DATA_DIR,
     PAPERS_PDF_DIR, INGEST_POLL_INTERVAL, RAG_ROOT,
     GEN_NUM_CTX, GEN_TEMPERATURE, GEN_TOP_P,
@@ -70,11 +70,13 @@ from retrieval.graph import (  # noqa: E402
     search_entities_fts as _search_entities,
     expand_entity_neighbors as _expand_neighbors,
     get_chunks_for_entities as _entity_chunks,
-    remove_paper as _graph_remove_paper,
 )
 
 
+from . import paper_trash, project_context
+
 router = APIRouter()
+router.include_router(project_context.router)
 
 
 # ── Module-level model handles (populated by lifespan handler) ────────────────
@@ -91,6 +93,21 @@ def set_models(tokenizer, embed_model, reranker) -> None:
 
 def _get_models():
     return _tokenizer, _embed_model, _reranker
+
+
+def reranker_ready():
+    from retrieval.remote import RemoteReranker
+    model = _get_models()[2]
+    return model.check_ready() if isinstance(model, RemoteReranker) else model is not None
+
+
+def retrieval_features(features, ranking):
+    """Combine runtime dependency checks with the live ranking state."""
+    if ranking or "retrieval" not in features:
+        return features
+    retrieval = features["retrieval"]
+    issues = [*retrieval.get("issues", []), "Reranker unavailable"]
+    return {**features, "retrieval": {**retrieval, "ready": False, "issues": issues}}
 
 
 def _open_db() -> sqlite3.Connection:
@@ -122,12 +139,20 @@ def _resolve_pdf_path(source_pdf: Optional[str]) -> Optional[Path]:
     return None
 
 
+def _generator_tags() -> list[dict]:
+    """Read the compatible model catalogue once per request, without inference."""
+    response = requests.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=3)
+    response.raise_for_status()
+    tags = response.json()["models"]
+    if not isinstance(tags, list):
+        raise ValueError("Invalid model list")
+    return [m for m in tags if isinstance(m, dict) and isinstance(m.get("name"), str) and m["name"].strip()]
+
+
 def list_ollama_models() -> list[str]:
-    """Names of models the user has actually pulled into Ollama (empty on error)."""
+    """Compatibility helper for callers expecting an empty list on failure."""
     try:
-        r = requests.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=3)
-        r.raise_for_status()
-        return [m.get("name", "") for m in (r.json().get("models") or []) if m.get("name")]
+        return [m["name"] for m in _generator_tags()]
     except Exception:
         return []
 
@@ -136,22 +161,14 @@ _resolved_gen_model: Optional[str] = None
 
 
 def resolve_gen_model(force: bool = False) -> str:
-    """Pick the generation model from whatever Ollama actually has installed —
-    nothing is hardcoded. Order of preference:
-
-      1. RAG_GEN_MODEL / CODEX_GEN_MODEL if set AND present in Ollama
-         (or a tag whose base name matches, e.g. 'gemma3' → 'gemma3:12b').
-      2. The first installed model matching RAG_GEN_PREFER substrings.
-      3. The first installed model of any kind.
-
-    Result is cached; pass force=True to re-resolve (e.g. after the user pulls a
-    new model). Returns "" only when Ollama has no models at all.
-    """
-    global _resolved_gen_model
+    """Choose a listed model by pinned name, preferred substring, then catalogue order."""
     if _resolved_gen_model and not force:
         return _resolved_gen_model
+    return _select_gen_model(list_ollama_models())
 
-    names = list_ollama_models()
+
+def _select_gen_model(names: list[str]) -> str:
+    global _resolved_gen_model
     chosen = ""
     if GEN_MODEL:
         if GEN_MODEL in names:
@@ -271,25 +288,6 @@ def _init_clips_db() -> None:
 def _new_clip_id() -> str:
     return datetime.now().strftime("%Y%m%d_%H%M%S_") + \
         base64.urlsafe_b64encode(os.urandom(4)).decode().rstrip("=")
-
-
-def _delete_clips_for_paper(paper_id: str) -> int:
-    """Remove a paper's clips + their image files (called from delete-paper)."""
-    try:
-        conn = _open_clips_db()
-        rows = conn.execute("SELECT image_path FROM clips WHERE paper_id=?", (paper_id,)).fetchall()
-        conn.execute("DELETE FROM clips WHERE paper_id=?", (paper_id,))
-        conn.commit()
-        conn.close()
-    except Exception:
-        return 0
-    for r in rows:
-        if r["image_path"]:
-            try:
-                (CLIPS_DIR / r["image_path"]).unlink(missing_ok=True)
-            except Exception:
-                pass
-    return len(rows)
 
 
 def _index_clip_chunk(clip_id: str, paper_id: str, text: str, page: int) -> bool:
@@ -571,15 +569,13 @@ def api_agents():
 # ── /models ───────────────────────────────────────────────────────────────────
 @router.get("/models")
 def api_models():
-    """List Ollama models with metadata. Used by the in-app model picker."""
+    provider = {"provider": GEN_PROVIDER_ID, "provider_label": GEN_PROVIDER}
     try:
-        r = requests.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=3)
-        r.raise_for_status()
-        tags = r.json().get("models", []) or []
+        tags = _generator_tags()
     except Exception as e:
-        return {"default": resolve_gen_model(), "models": [], "error": str(e)}
+        return {**provider, "default": _resolved_gen_model or "", "models": [], "error": str(e)}
 
-    default_model = resolve_gen_model(force=True)
+    default_model = _select_gen_model([m["name"] for m in tags])
     models = []
     for m in tags:
         details = m.get("details") or {}
@@ -601,23 +597,20 @@ def api_models():
         except: n = 0.0
         return (0 if m.get("is_default") else 1, -n, m.get("name") or "")
     models.sort(key=_sortkey)
-    return {"default": default_model, "models": models}
+    return {**provider, "default": default_model, "models": models}
 
 
 # ── /status ───────────────────────────────────────────────────────────────────
 @router.get("/status")
 def api_status():
-    resolved_model = resolve_gen_model(force=True)
     try:
-        r = requests.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=3)
-        tags = r.json().get("models", [])
-        ollama_ok = r.status_code == 200
-        model_names = [m.get("name", "") for m in tags]
-        # "OK" = we have a usable generator (the resolved model is installed).
-        gen_model_ok = bool(resolved_model) and resolved_model in model_names
+        tags = _generator_tags()
+        catalogue_ok = True
     except Exception:
-        ollama_ok = False
-        gen_model_ok = False
+        tags = []
+        catalogue_ok = False
+    resolved_model = _select_gen_model([m["name"] for m in tags])
+    configured = bool(resolved_model)
 
     paper_count, chunk_count, index_ok = 0, 0, False
     if DB_PATH.exists():
@@ -632,12 +625,17 @@ def api_status():
 
     # bge-m3 (SentenceTransformer) has no separate tokenizer, so `tok` is None by
     # design — the embedder is `emb`. Checking tok here is what lit the red dot.
-    _tok, emb, rnk = _get_models()
+    _tok, emb, _ = _get_models()
     embed_ok = emb is not None
+    ranking = reranker_ready()
 
     from runtime import runtime_report
     return {
-        "ollama": ollama_ok, "gen_model": gen_model_ok,
+        # Legacy clients use "ollama" for catalogue access, even with LM Studio.
+        "ollama": catalogue_ok, "gen_model": configured,
+        "generator_provider_id": GEN_PROVIDER_ID,
+        "generator_configured": configured,
+        "generator_connection_verified": False,
         "generator_provider": GEN_PROVIDER,
         "embeddings": embed_ok, "index": index_ok,
         "papers": paper_count, "chunks": chunk_count,
@@ -648,9 +646,9 @@ def api_status():
         "embedding_provider": EMBED_PROVIDER,
         "reranker_model_name": RERANKER_MODEL,
         "reranker_provider": RERANK_PROVIDER,
-        "reranker_ready": rnk is not None,
+        "reranker_ready": ranking,
         "embedding_migration": _embedding_migration_status(),
-        "features": runtime_report()["features"],
+        "features": retrieval_features(runtime_report()["features"], ranking),
     }
 
 
@@ -691,10 +689,11 @@ def api_search(body: SearchBody):
     if emb is None:
         raise HTTPException(503, "embedding model not loaded")
 
+    warnings = []
     try:
         qvec = _embed_query(tok, emb, query)
         results = _search(query, qvec, rnk, top_k=body.top_k,
-                          selected_paper_ids=body.selected_paper_ids)
+                          selected_paper_ids=body.selected_paper_ids, on_rerank_error=warnings.append)
     except Exception as e:
         raise HTTPException(500, str(e))
 
@@ -711,11 +710,15 @@ def api_search(body: SearchBody):
                         result[field] = rec[field]
         except Exception:
             pass
-    return {"results": results, "total": len(results)}
+    response = {"results": results, "total": len(results)}
+    if warnings:
+        response["rerank_warning"] = warnings[0]
+    return response
 
 
 # ── /query (SSE streaming) ────────────────────────────────────────────────────
 class QueryBody(BaseModel):
+    project: Optional[project_context.Selection] = None
     query: str
     agent: Optional[str] = None
     session_id: Optional[str] = None
@@ -737,7 +740,7 @@ def _stream_tokens(query, chunks, agent_id=DEFAULT_AGENT, web_results=None,
                    images=None, doc_context=None, memories=None,
                    base_url=OLLAMA_BASE_URL, gen_model=GEN_MODEL,
                    style_samples=None, draft_text=None, section=None,
-                   write_mode="draft"):
+                   write_mode="draft", project_text=None):
     from generation.prompt import build_messages
 
     messages = build_messages(
@@ -746,6 +749,17 @@ def _stream_tokens(query, chunks, agent_id=DEFAULT_AGENT, web_results=None,
         style_samples=style_samples, draft_text=draft_text,
         section=section, mode=write_mode,
     )
+
+    if project_text:
+        # Academic Chat normally restricts every answer to paper excerpts.
+        # Project records are evidence too, even in a text-only library.
+        if agent_id == "chat":
+            messages[0]["content"] = project_context.INSTRUCTION
+            if not chunks:
+                messages[-1]["content"] = f"# Input\n{query}"
+        else:
+            messages[0]["content"] += "\n" + project_context.INSTRUCTION
+        messages[-1]["content"] += "\n\n# Research project\n" + project_text
 
     # Native /api/chat attaches images as a base64 list on the message (not as
     # OpenAI-style image_url content blocks). Content stays a plain string.
@@ -781,12 +795,21 @@ def _stream_tokens(query, chunks, agent_id=DEFAULT_AGENT, web_results=None,
                 try:
                     obj = json.loads(raw)
                 except Exception:
+                    if project_text:
+                        raise ValueError("Invalid project answer stream.")
                     continue
+                if project_text and obj.get("error"):
+                    raise ValueError("The model stopped before completing the project answer.")
                 token = obj.get("message", {}).get("content", "")
                 if token:
                     yield token
                 if obj.get("done"):
+                    if project_text and obj.get("done_reason") in {"length", "error"}:
+                        raise ValueError("The project answer was cut short.")
                     break
+            else:
+                if project_text:
+                    raise ValueError("The project answer was interrupted.")
 
     # Strip any leaked <think>…</think> reasoning so it never reaches the user.
     yield from _filter_think_stream(_raw_tokens())
@@ -797,6 +820,10 @@ def api_query(body: QueryBody):
     query = body.query.strip()
     if body.library_only and not body.selected_paper_ids:
         raise HTTPException(422, "A graph-scoped question needs at least one selected library paper.")
+    if body.project and (body.library_only or body.selected_paper_ids is not None or body.base_url
+                         or body.images or body.doc_context or body.draft_text):
+        raise HTTPException(422, "Project questions cannot mix scopes, attachments or endpoint overrides.")
+    project = project_context.reviewed(body.project, body.session_id)
     agent_id = body.agent or DEFAULT_AGENT
     session_id = body.session_id
     base_url = body.base_url or OLLAMA_BASE_URL
@@ -807,10 +834,10 @@ def api_query(body: QueryBody):
     default_top_k = agent.get("top_k", FINAL_TOP_K)
     top_k = min(int(body.top_k or default_top_k), 30)
     images = body.images or []
-    selected_paper_ids = body.selected_paper_ids
+    selected_paper_ids = project[1] if project else body.selected_paper_ids
     doc_context = (body.doc_context or "").strip() or None
     cite_required = agent.get("cite_required", True)
-    style_samples = _load_style_samples() if agent_id == "writing" else None
+    style_samples = _load_style_samples() if agent_id == "writing" and not project else None
     # Only skill-backed agents take a section; ignore the field otherwise so a
     # stale value in the UI cannot leak into an unrelated agent's prompt.
     section = (body.section or "").strip().lower() or None
@@ -822,27 +849,32 @@ def api_query(body: QueryBody):
     if not query:
         raise HTTPException(400, "empty query")
 
-    tok, emb, rnk = _get_models()
-    if emb is None:
-        raise HTTPException(503, "embedding model not loaded")
-
-    # Parallel local retrieval + web search
+    # Only the question reaches retrieval. A project with no library papers
+    # must not fall through to an unrestricted search.
     chunks, web_results = [], []
-    try:
-        qvec = _embed_query(tok, emb, query)
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            local_fut = pool.submit(_search, query, qvec, rnk, top_k, selected_paper_ids)
-            web_fut = None if body.library_only else pool.submit(_web_search, query, top_k)
-            chunks = local_fut.result()
-            web_results = web_fut.result() if web_fut else []
-    except Exception as e:
-        raise HTTPException(500, str(e))
+    warnings = []
+    if not project or selected_paper_ids:
+        tok, emb, rnk = _get_models()
+        if emb is None:
+            raise HTTPException(503, "embedding model not loaded")
+        try:
+            qvec = _embed_query(tok, emb, query)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                local_fut = pool.submit(_search, query, qvec, rnk, top_k, selected_paper_ids,
+                                        on_rerank_error=warnings.append)
+                web_fut = None if body.library_only or project else pool.submit(_web_search, query, top_k)
+                chunks = local_fut.result()
+                web_results = web_fut.result() if web_fut else []
+        except Exception as e:
+            raise HTTPException(500, str(e))
+        if project and any(c.get("paper_id") not in selected_paper_ids for c in chunks):
+            raise HTTPException(409, "Project paper selection changed. Review the context again.")
 
     # Graph candidates are already filtered, fused, and reranked in search.
     # This lookup only supplies entity highlights for the UI.
     graph_entities: list[dict] = []
     try:
-        if not body.library_only:
+        if not body.library_only and not project:
             graph_entities = _search_entities(query, limit=8)
     except Exception:
         pass
@@ -850,7 +882,7 @@ def api_query(body: QueryBody):
     # Memory retrieval
     memories = []
     try:
-        if not body.library_only:
+        if not body.library_only and not project:
             memories = _mem.search_memories(qvec, query, top_k=5)
     except Exception:
         pass
@@ -860,10 +892,13 @@ def api_query(body: QueryBody):
     if is_new_session:
         title = (query[:60] + "…") if len(query) > 60 else query
         session_id = _mem.create_session(title, agent_id)
+        if project:
+            project_context.bind(session_id, body.project.key)
     try:
         _mem.add_turn(session_id, "user", query, agent_id)
     except Exception:
-        pass
+        if project:
+            raise HTTPException(409, "Could not save this project question.")
 
     # One source card per paper, numbered to match the inline [n] citations and
     # the appended References list (see generation.citations.build_citation_map).
@@ -903,7 +938,10 @@ def api_query(body: QueryBody):
             f"event: session\n"
             f"data: {json.dumps({'session_id': session_id, 'is_new': is_new_session})}\n\n"
         )
-        yield f"event: papers\ndata: {json.dumps({'papers': papers_meta, 'agent': agent_id})}\n\n"
+        evidence = {"papers": papers_meta, "agent": agent_id}
+        if warnings:
+            evidence["rerank_warning"] = warnings[0]
+        yield f"event: papers\ndata: {json.dumps(evidence)}\n\n"
         yield f"event: web_results\ndata: {json.dumps(web_results)}\n\n"
         if graph_entities:
             yield f"event: graph_entities\ndata: {json.dumps(graph_entities)}\n\n"
@@ -918,6 +956,7 @@ def api_query(body: QueryBody):
             for token in _stream_tokens(
                 query, chunks, agent_id, web_results, images, doc_context, memories,
                 base_url, gen_model, style_samples, draft_text, section, write_mode,
+                **({"project_text": project[0]} if project else {}),
             ):
                 collected.append(token)
                 yield f"event: token\ndata: {json.dumps({'text': token})}\n\n"
@@ -932,13 +971,21 @@ def api_query(body: QueryBody):
             references = build_references(chunks, answer) if cite_required else ""
             validated = validate_citations(answer, chunks, cite_required=cite_required)
             warning = validated[len(answer):]
+            if project and cite_required and chunks and not references and not warning:
+                warning = "\n\n---\n⚠️ No matching inline citations were provided for the retrieved papers."
             final_text = answer + references + warning
+            if project:
+                if not answer.strip():
+                    raise ValueError("The model returned no visible answer.")
+                _mem.add_turn(session_id, "assistant", final_text, agent_id, sources=papers_meta, web=[])
 
             yield (
                 f"event: done\n"
                 f"data: {json.dumps({'citations_ok': not warning, 'answer': final_text})}\n\n"
             )
 
+            if project:
+                return  # Never extract project answers into shared research memory.
             try:
                 _mem.add_turn(
                     session_id, "assistant", answer + references, agent_id,
@@ -1148,77 +1195,26 @@ def api_pdf(id: str = Query("")):
     raise HTTPException(404, "PDF not found")
 
 
-# ── /paper (DELETE) ────────────────────────────────────────────────────────────
+# ── Paper trash ──────────────────────────────────────────────────────────────
+def _trash_library():
+    return paper_trash.Library(DB_PATH, DATA_DIR, CLIPS_DB, PAPERS_PDF_DIR, PARSED_DIR, CLIPS_DIR,
+                               _open_db, _index_run_lock)
+
+
+@router.get("/trash/papers")
+def api_paper_trash():
+    return paper_trash.listing(DB_PATH)
+
+
+@router.post("/trash/papers/{paper_id}")
 @router.delete("/paper/{paper_id}")
 def api_paper_delete(paper_id: str):
-    """Remove a paper and ALL its index traces: chunks (+ FTS + vectors), the
-    papers row, its parsed JSON, the source PDF (so the auto-indexer won't re-add
-    it), and its knowledge-graph entries."""
-    paper_id = (paper_id or "").strip()
-    if not re.match(r"^[\w\-]+$", paper_id):
-        raise HTTPException(400, "invalid id")
-    if not DB_PATH.exists():
-        raise HTTPException(404, "database not found")
+    return paper_trash.move(_trash_library(), paper_id)
 
-    conn = _open_db()
-    try:
-        row = conn.execute("SELECT source_pdf FROM papers WHERE paper_id=?", (paper_id,)).fetchone()
-        if not row:
-            raise HTTPException(404, "paper not found")
-        source_pdf = row[0]
-        chunk_ids = [r[0] for r in conn.execute(
-            "SELECT chunk_id FROM chunks WHERE paper_id=?", (paper_id,)).fetchall()]
-        if chunk_ids:
-            conn.executemany("DELETE FROM chunks_vec WHERE chunk_id=?", [(c,) for c in chunk_ids])
-        conn.execute("DELETE FROM chunks WHERE paper_id=?", (paper_id,))
-        conn.execute("DELETE FROM papers WHERE paper_id=?", (paper_id,))
-        # External-content FTS5: rebuild to drop the deleted chunks' terms.
-        try:
-            conn.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('rebuild')")
-        except Exception:
-            pass
-        conn.commit()
-    except HTTPException:
-        conn.close()
-        raise
-    except Exception as e:
-        conn.close()
-        raise HTTPException(500, str(e))
-    conn.close()
 
-    # parsed JSON
-    try:
-        (PARSED_DIR / f"{paper_id}.json").unlink(missing_ok=True)
-    except Exception:
-        pass
-
-    # source PDF — remove so the auto-index daemon doesn't re-ingest it
-    pdf_removed = False
-    try:
-        if source_pdf and Path(source_pdf).exists():
-            Path(source_pdf).unlink()
-            pdf_removed = True
-    except Exception:
-        pass
-
-    # knowledge graph
-    try:
-        from retrieval.knowledge import remove_paper as remove_research_paper
-        remove_research_paper(paper_id)
-        graph_result = _graph_remove_paper(paper_id)
-    except Exception as e:
-        graph_result = {"error": str(e)}
-
-    # saved clips (figures/highlights) for this paper
-    clips_removed = _delete_clips_for_paper(paper_id)
-
-    return {
-        "ok": True, "paper_id": paper_id,
-        "chunks_removed": len(chunk_ids),
-        "pdf_removed": pdf_removed,
-        "graph": graph_result,
-        "clips_removed": clips_removed,
-    }
+@router.post("/trash/papers/{paper_id}/restore")
+def api_paper_restore(paper_id: str):
+    return paper_trash.restore(_trash_library(), paper_id)
 
 
 # ── /upload ───────────────────────────────────────────────────────────────────
@@ -2061,6 +2057,7 @@ def api_session_get(session_id: str):
     s = _mem.get_session(session_id)
     if not s:
         raise HTTPException(404, "not found")
+    s["project_key"] = project_context.session_key(session_id)
     from paper_titles import title_map
     titles = title_map()
     for turn in s.get("turns", []):
@@ -2303,6 +2300,7 @@ def init_databases() -> None:
         _init_rag_schema(conn)
     finally:
         conn.close()
+    paper_trash.recover(_trash_library())
     from paper_titles import reconcile_titles
     from config import PAPERS_LIBRARY, PARSED_DIR, MENDELEY_LIBRARY
     repaired = reconcile_titles(DB_PATH, PAPERS_LIBRARY, PARSED_DIR, MENDELEY_LIBRARY)

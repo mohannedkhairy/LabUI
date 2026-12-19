@@ -1,4 +1,10 @@
 <!DOCTYPE html>
+{% set module_icons = module_icons | default({'LabUI':'flask-conical', 'Open sidebar':'panel-left-open', 'Collapse sidebar':'panel-left-close', 'Expand':'chevron-down', 'Dark mode':'moon', '/settings':'settings'}) %}
+{% macro module_icon(key, size=16) -%}
+  {%- if key in module_icons -%}
+    <svg class="module-icon" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/lucide.svg#{{ module_icons[key] }}"/></svg>
+  {%- endif -%}
+{%- endmacro %}
 {% if workspace is not defined %}
   {% import '_workspace_compatibility.html' as compatibility with context %}
   {% set workspace = compatibility.workspace %}
@@ -11,7 +17,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}LabUI{% endblock %} — LabUI</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23171512'/><circle cx='9' cy='14' r='4.5' fill='none' stroke='%23DE4B2C' stroke-width='1.6'/><circle cx='16' cy='8.5' r='2.6' fill='none' stroke='%230E7C6E' stroke-width='1.5'/><circle cx='17.5' cy='15.5' r='1.4' fill='%23DE4B2C'/></svg>">
+  <link rel="icon" type="image/svg+xml" href="/static/labui.svg">
 
   <!-- Pre-paint appearance: mode (light/dark/system), palette, font set and
        background pattern are applied before first paint so nothing flashes.
@@ -22,6 +28,7 @@
     (function () {
       const root = document.documentElement, A = window.LABUI_APPEARANCE;
       const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+      if (get('labui-sidebar-collapsed') === 'true') root.classList.add('sidebar-collapsed');
       try {
         const mode = get('labui-theme');                    // 'dark' | 'light' | null = system
         const dark = mode ? mode === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
@@ -114,12 +121,10 @@
   /* ── Shell ──────────────────────────────────────────────────────────── */
   .app-shell {
     background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    box-shadow: 0 1px 0 rgba(23,21,18,0.03), 0 24px 60px -34px rgba(23,21,18,0.35);
+    flex: 1;
+    min-height: 0;
     overflow: hidden;
   }
-  .dark .app-shell { box-shadow: 0 1px 0 rgba(0,0,0,0.5), 0 24px 60px -34px rgba(0,0,0,0.9); }
 
   /* Working surface: faint graph paper so tiles read as sheets on a bench. */
   .app-main {
@@ -215,35 +220,6 @@
   }
   .btn-signal:hover:not(:disabled) { background: var(--signal-ink); border-color: var(--signal-ink); color: #fff; }
 
-  /* ── Nav: a rail, not a stack of cards ──────────────────────────────── */
-  .nav-link {
-    position: relative;
-    display: flex; align-items: center; gap: 11px;
-    padding: 7px 12px 7px 16px;
-    border-radius: var(--radius-sm);
-    font-size: 13px; font-weight: 500;
-    color: var(--ink-muted);
-    transition: color .15s ease, background-color .15s ease;
-  }
-  .nav-link svg { opacity: .62; transition: opacity .15s ease, color .15s ease; }
-  .nav-link:hover { background: var(--sunken); color: var(--ink); }
-  .nav-link:hover svg { opacity: 1; }
-  .nav-link.active { color: var(--ink); font-weight: 600; background: transparent; }
-  .nav-link.active svg { color: var(--signal); opacity: 1; }
-  /* The bubble. Sits on the rail beside the active item and — because it
-     carries a view-transition-name — physically travels there when you
-     navigate, instead of blinking out and back in. */
-  .nav-link.active::before {
-    content: ''; position: absolute; left: 1px; top: 50%;
-    width: 7px; height: 7px; margin-top: -3.5px;
-    border-radius: 50%; background: var(--signal);
-    view-transition-name: nav-bubble;
-    animation: bubble-rise .5s cubic-bezier(.22,1,.36,1) both;
-  }
-  @keyframes bubble-rise {
-    from { transform: translateY(9px) scale(.4); opacity: 0; }
-    to   { transform: translateY(0)    scale(1); opacity: 1; }
-  }
   .nav-section {
     font-family: var(--font-mono); font-size: 9.5px; font-weight: 500;
     letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-faint);
@@ -438,8 +414,6 @@
      name), so lift the whole sidebar above <main> — otherwise the popover,
      which overhangs the content area, is painted underneath the page. */
   #app-sidebar { position: relative; z-index: 20; }
-  .foot-btn { color: var(--ink-faint); transition: color .15s ease; }
-  .foot-btn:hover, .foot-btn[aria-expanded="true"] { color: var(--signal); }
   .appear-pop {
     position: absolute; left: -4px; bottom: calc(100% + 8px); z-index: 60;
     width: 304px; max-height: min(78vh, 640px); overflow-y: auto;
@@ -530,60 +504,54 @@
        pair component classes with utilities (`tile tile-flush p-5`) and expect
        the utility to win. -->
   <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/module-navigation.css">
   <link rel="stylesheet" href="/static/workspaces.css">
 </head>
 <body class="h-full font-sans" data-workspace="{{ workspace.id }}">
 
-<div class="h-full p-2 sm:p-3 lg:p-4">
-<div class="app-shell flex h-full">
+<div class="h-full flex flex-col">
+<header class="module-bar">
+  <button id="mobile-nav-button" type="button" class="lg:hidden p-2" aria-controls="app-sidebar"
+          aria-label="Open navigation" aria-expanded="false" onclick="setMobileNav(true)">
+    {{ module_icon('Open sidebar', 18) }}
+  </button>
+  <nav class="module-tabs" aria-label="Switch workspace">
+    {% for space in workspaces %}
+    <a href="{{ space.home }}" title="{{ space.description }}" {% if space.id == workspace.id %}aria-current="true"{% endif %}>{{ space.name }}</a>
+    {% endfor %}
+  </nav>
+  <a href="/api/docs" class="sidebar-api">API docs ↗</a>
+  <button type="button" class="module-search" onclick="cmdkOpen()" aria-label="Global search" aria-haspopup="dialog">
+    {{ module_icon('Search') }}<span>Search everything…</span><kbd>⌘K</kbd>
+  </button>
+  <button type="button" class="module-action" onclick="toggleTheme()" title="Toggle light/dark" aria-label="Toggle light/dark">
+    {{ module_icon('Dark mode', 18) }}
+  </button>
+</header>
+<div class="app-shell flex">
 
   <!-- ── Sidebar ────────────────────────────────────────────────── -->
   <button id="mobile-nav-overlay" type="button" class="mobile-nav-overlay"
           aria-label="Close navigation" onclick="setMobileNav(false)"></button>
-  <aside id="app-sidebar" class="relative w-[228px] flex flex-col flex-shrink-0 border-r"
-         style="border-color: var(--line)">
-    <!-- Brand: two bubbles at rest -->
-    <a href="{{ workspace.home }}" class="px-5 pt-5 pb-5 flex items-center gap-3 group">
-      <div class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
-           style="background: var(--ink)" title="LabUI">
-        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="9.5" cy="14" r="5" fill="none" stroke="var(--signal)" stroke-width="1.5"/>
-          <circle cx="16.5" cy="8.5" r="2.9" fill="none" stroke="var(--data)" stroke-width="1.4"/>
-          <circle cx="18" cy="16" r="1.5" fill="var(--signal)"/>
-        </svg>
-      </div>
-      <div class="min-w-0">
-        <div class="font-display text-[17px] leading-none tracking-tight"
-             style="color: var(--ink); font-variation-settings: 'SOFT' 0, 'WONK' 1, 'opsz' 40">LabUI</div>
-        <div class="eyebrow mt-1">Your research workbench</div>
-      </div>
+  <aside id="app-sidebar" class="module-sidebar">
+    <a href="{{ workspace.home }}" class="module-brand" aria-label="LabUI home" title="LabUI">
+      <span class="module-brand-mark">{{ module_icon('LabUI', 18) }}</span>
+      <span>LabUI<small>Research Workbench</small></span>
     </a>
     <button type="button" class="lg:hidden absolute top-4 right-3 p-2 rounded-md"
             style="color: var(--ink-faint)" aria-label="Close navigation" onclick="setMobileNav(false)">
-      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-      </svg>
+      {{ module_icon('Collapse sidebar', 20) }}
     </button>
 
     {% include "_workspace_navigation.html" %}
 
-    <!-- Command hint -->
-    <button onclick="cmdkOpen()"
-            class="mx-3 mb-2 flex items-center gap-2 px-3 py-2 rounded-md text-left transition"
-            style="border: 1px solid var(--line); color: var(--ink-faint)"
-            onmouseover="this.style.borderColor='var(--line-firm)'"
-            onmouseout="this.style.borderColor='var(--line)'">
-      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-      <span class="text-[12px] flex-1">Search</span>
-      <kbd>⌘K</kbd>
-    </button>
-
     <!-- Status footer -->
-    <div class="px-4 pt-3 pb-4 text-[11px] space-y-2" id="status-footer"
-         style="color: var(--ink-muted); border-top: 1px solid var(--line)">
+    <div class="module-footer" id="status-footer">
       {% if workspace.id == "research" %}
-      <div class="flex items-center justify-between" title="Generator connection">
-        <span class="flex items-center gap-2"><span class="status-dot" id="dot-ollama"></span><span id="generator-provider">Generator</span></span>
+      {% set model_status %}
+      <div class="module-status space-y-2">
+      <div class="flex items-center justify-between" id="generator-status" title="Generation model availability">
+        <span class="flex items-center gap-2"><span class="status-dot" id="dot-generator"></span><span id="generator-provider" data-generator-provider>Generator</span></span>
         <div x-data="{open: false}" @click.outside="open = false" class="relative">
           <button @click="open = !open; if (open) refreshModelDropdown();"
                   class="font-mono text-[10px] flex items-center gap-1 px-1 py-0.5 rounded transition"
@@ -599,7 +567,7 @@
                class="absolute right-0 bottom-full mb-2 w-52 rounded-lg p-1.5 z-50"
                style="background: var(--raised); border: 1px solid var(--line-firm); box-shadow: 0 16px 40px -16px rgba(0,0,0,.4)">
             <div class="px-3 pt-2 pb-1 eyebrow flex items-center justify-between">
-              <span>Generator</span>
+              <span data-generator-provider>Generator</span>
               <button @click="refreshModelDropdown()" title="Refresh" style="color: var(--ink-faint)">↻</button>
             </div>
             <div id="model-list" class="max-h-64 overflow-y-auto scroll-thin">
@@ -624,27 +592,14 @@
         <span class="flex items-center gap-2"><span class="status-dot" id="dot-rerank"></span>Reranker</span>
         <span id="lbl-rerank" class="font-mono text-[10px] truncate max-w-[110px]" style="color: var(--ink-muted)">—</span>
       </div>
+      </div>
+      {% endset %}
       {% endif %}
-      <div class="relative flex items-center justify-between gap-2 pt-2 mt-1" style="border-top: 1px solid var(--line)"
-           x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false">
-        <a href="/api/docs" class="transition" style="color: var(--ink-faint)"
-           onmouseover="this.style.color='var(--signal)'" onmouseout="this.style.color='var(--ink-faint)'">API docs ↗</a>
-        <div class="flex items-center gap-2.5">
-          <button @click="open = !open; if (open) appearanceOpened()" class="foot-btn flex items-center gap-1"
-                  :aria-expanded="open" title="Appearance — theme, fonts, background" aria-label="Appearance">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/>
-            </svg>
-            <span class="text-[11px]">Theme</span>
-          </button>
-          <button onclick="toggleTheme()" class="foot-btn" title="Toggle light/dark" aria-label="Toggle light/dark">
-            <svg class="w-3.5 h-3.5 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
-            </svg>
-          </button>
-        </div>
-
+      <div class="relative" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false">
+        <button type="button" @click="open = !open; if (open) appearanceOpened()" class="module-row"
+                :aria-expanded="open" title="Appearance settings — theme, fonts, background" aria-label="Appearance settings">
+          {{ module_icon('/settings', 18) }}<span>Settings</span>
+        </button>
         <!-- Appearance popover -->
         <div x-show="open" x-cloak x-transition.opacity class="appear-pop scroll-thin" role="dialog" aria-label="Appearance">
           <div class="appear-sec">
@@ -696,6 +651,11 @@
           <div class="text-[10.5px] px-3 pb-2.5" style="color: var(--ink-faint)">Saved in this browser. Also in <kbd>⌘K</kbd>.</div>
         </div>
       </div>
+      {{ model_status | default('') }}
+      <button id="sidebar-collapse" type="button" class="module-row module-collapse" aria-controls="workspace-navigation"
+              aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar">
+        {{ module_icon('Collapse sidebar') }}{{ module_icon('Open sidebar') }}<span>Collapse</span>
+      </button>
     </div>
   </aside>
 
@@ -703,13 +663,6 @@
   <main class="flex-1 overflow-y-auto scroll-thin app-main">
     <header class="sticky top-0 z-10 px-4 sm:px-6 lg:px-8 pt-5 lg:pt-7 pb-4 lg:pb-5 flex flex-wrap sm:flex-nowrap items-end justify-between gap-3 lg:gap-4"
             style="background: linear-gradient(to bottom, var(--surface) 62%, color-mix(in srgb, var(--surface) 85%, transparent) 88%, transparent)">
-      <button id="mobile-nav-button" type="button"
-              class="lg:hidden flex-shrink-0 self-center p-2 -ml-2 rounded-md" style="color: var(--ink-muted)"
-              aria-label="Open navigation" aria-expanded="false" onclick="setMobileNav(true)">
-        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
-        </svg>
-      </button>
       <div class="min-w-0 flex-1">
         <a class="workspace-breadcrumb" href="{{ workspace.home }}">{{ workspace.name }}</a>
         <h1 id="page-title" class="text-[24px] sm:text-[30px] leading-[1.1]" style="color: var(--ink)">{% block heading %}{% endblock %}</h1>
@@ -858,6 +811,15 @@
   } catch (e) {}
 
   // ── Status footer polling ────────────────────────────────────────
+  function setGeneratorProvider(name) {
+    if (!name) return;
+    window.labuiGeneratorProvider = name;
+    document.querySelectorAll('[data-generator-provider]').forEach(el => { el.textContent = name; });
+  }
+  function generationLabel(model) {
+    return [window.labuiGeneratorProvider, model || 'Auto-selected'].filter(Boolean).join(' · ');
+  }
+
   async function refreshStatus() {
     try {
       const r = await fetch('/api/rag/status');
@@ -869,9 +831,13 @@
         el.classList.remove('ok', 'warn', 'err');
         el.classList.add(ok === true ? 'ok' : (ok === 'warn' ? 'warn' : 'err'));
       };
-      setDot('dot-ollama', s.ollama && s.gen_model);
-      const provider = document.getElementById('generator-provider');
-      if (provider) provider.textContent = s.generator_provider || 'Generator';
+      setGeneratorProvider(s.generator_provider);
+      // Older engines exposed only the adapter flag and the model flag.
+      const configured = s.generator_configured ?? (s.ollama && s.gen_model);
+      setDot('dot-generator', configured);
+      const status = document.getElementById('generator-status');
+      if (status) status.title = (s.generator_provider || 'Generator') +
+        (configured ? ' · Default model available in the catalogue. Generation has not been tested.' : ' · No default chat model available.');
       setDot('dot-embed',  s.embeddings);
       setDot('dot-index',  s.index);
       if (s.reranker_ready !== undefined) setDot('dot-rerank', s.reranker_ready);
@@ -880,7 +846,7 @@
         rankLabel.textContent = s.reranker_model_name.split('/').pop();
         rankLabel.title = `${s.reranker_model_name} · ${s.reranker_provider === 'lmstudio' ? 'LM Studio' : 'Local'}`;
       }
-      if (s.gen_model_name) window.labuiDefaultModel = s.gen_model_name;
+      window.labuiDefaultModel = configured ? s.gen_model_name : null;
       updateActiveModelLabel();
       const e = document.getElementById('lbl-embed');
       const embeddingName = s.embed_model_name || s.embed_model;
@@ -893,7 +859,7 @@
       if (p && s.papers != null) p.textContent = s.papers + ' papers';
     } catch (e) { /* offline is fine; dots stay grey */ }
   }
-  if (document.getElementById('dot-ollama') || document.querySelector('[data-gen-label]')) {
+  if (document.getElementById('dot-generator') || document.querySelector('[data-gen-label]')) {
     refreshStatus();
     setInterval(refreshStatus, 30000);
   }
@@ -922,21 +888,26 @@
   function updateActiveModelLabel() {
     const el = document.getElementById('active-model-label');
     const m = getActiveModel();
-    document.querySelectorAll('[data-gen-label]').forEach(label => { label.textContent = m || 'Auto-selected'; });
+    document.querySelectorAll('[data-gen-label]').forEach(label => { label.textContent = generationLabel(m); });
     if (!el) return;
     el.textContent = m ? (m.length > 16 ? m.slice(0, 15) + '…' : m) : '—';
-    el.title = m || 'no model';
+    el.title = generationLabel(m);
   }
   async function refreshModelDropdown() {
     try {
       const r = await fetch('/api/rag/models');
       if (!r.ok) throw new Error('Model server unavailable');
       const d = await r.json();
+      setGeneratorProvider(d.provider_label);
       if (d.error) throw new Error('Model server unavailable');
       window.labuiModels = d.models || [];
       window.labuiModelError = '';
-      if (d.default && !window.labuiDefaultModel) window.labuiDefaultModel = d.default;
-    } catch (e) { window.labuiModels = []; window.labuiModelError = 'Model list unavailable. Check the LM Studio connection and refresh.'; }
+      window.labuiDefaultModel = d.default || null;
+    } catch (e) {
+      window.labuiModels = [];
+      window.labuiModelError = 'Model list unavailable. Check the connection to ' +
+        (window.labuiGeneratorProvider || 'the generation provider') + ' and refresh.';
+    }
     updateActiveModelLabel();
     renderModelDropdown();
   }
@@ -953,17 +924,27 @@
       list.appendChild(message);
       return;
     }
-    list.innerHTML = window.labuiModels.map(m => {
-      const on = m.name === active;
-      const size = m.size ? (m.size / 1e9).toFixed(1) + ' GB' : '';
-      return `<button onclick="pickModel('${m.name.replace(/'/g, "\\'")}')"
-        class="w-full text-left px-3 py-1.5 rounded-md flex items-center gap-2 transition"
-        style="${on ? 'background: var(--signal-wash); color: var(--signal-ink)' : 'color: var(--ink-muted)'}">
-        <span class="status-dot ${on ? 'ok' : ''}"></span>
-        <span class="font-mono text-[11px] flex-1 truncate">${m.name}</span>
-        <span class="font-mono text-[9.5px]" style="color: var(--ink-faint)">${size}</span>
-      </button>`;
-    }).join('');
+    list.replaceChildren();
+    for (const model of window.labuiModels) {
+      const on = model.name === active;
+      const button = document.createElement('button');
+      button.className = 'w-full text-left px-3 py-1.5 rounded-md flex items-center gap-2 transition';
+      button.style.color = on ? 'var(--signal-ink)' : 'var(--ink-muted)';
+      if (on) button.style.background = 'var(--signal-wash)';
+      button.setAttribute('aria-pressed', String(on));
+      button.onclick = () => pickModel(model.name);
+      const dot = document.createElement('span');
+      dot.className = 'status-dot' + (on ? ' ok' : '');
+      const label = document.createElement('span');
+      label.className = 'font-mono text-[11px] flex-1 truncate';
+      label.textContent = model.name;
+      const size = document.createElement('span');
+      size.className = 'font-mono text-[9.5px]';
+      size.style.color = 'var(--ink-faint)';
+      size.textContent = model.size_gb ? model.size_gb + ' GB' : '';
+      button.append(dot, label, size);
+      list.appendChild(button);
+    }
   }
   function pickModel(name) {
     setActiveModel(name);
@@ -975,6 +956,7 @@
   // Everything reachable from one keystroke: pages, writing projects, and a
   // live search over the paper library.
   const CMDK_PAGES = {{ workspace_commands | tojson }};
+  const CMDK_ICONS = {{ module_icons | tojson }};
   let cmdkRows = [], cmdkIdx = 0, cmdkSeq = 0;
 
   function cmdkOpen() {
@@ -1044,6 +1026,7 @@
     }
     list.innerHTML = cmdkRows.map((r, i) => `
       <div class="cmdk-row" role="option" aria-selected="${i === cmdkIdx}" data-i="${i}">
+        ${Object.hasOwn(CMDK_ICONS, r.href) ? `<svg class="module-icon" width="16" height="16" aria-hidden="true" focusable="false"><use href="/static/lucide.svg#${CMDK_ICONS[r.href]}"/></svg>` : ''}
         <span class="k">
           <span style="display:block">${escapeCmdk(r.label)}</span>
           ${r.sub ? `<span class="sub">${escapeCmdk(r.sub)}</span>` : ''}

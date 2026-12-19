@@ -164,6 +164,79 @@ class WorkflowTests(WorkflowFixture):
         record_publication(conn, 's', '2026-10-20', doi='10.1234/legacy')
         self.assertEqual(get_submission(conn, 's')['current_state'], 'published')
 
+    def test_identifiers_are_saved_per_attempt_and_validated(self):
+        from jfr.tracker import update_submission_identifiers
+        first = self.submission('submitted')
+        update_submission_identifiers(self.conn, first, ' JCIS-D-26-01234 ', 'R1')
+        saved = get_submission(self.conn, first)
+        self.assertEqual(saved['manuscript_number'], 'JCIS-D-26-01234')
+        self.assertEqual(saved['revision_suffix'], 'R1')
+        transition_submission(self.conn, first, 'rejected_desk')
+        second = self.submission()
+        saved_second = get_submission(self.conn, second)
+        self.assertEqual(saved_second['manuscript_number'], '')
+        self.assertEqual(saved_second['revision_suffix'], '')
+        self.assertEqual(get_submission(self.conn, first)['manuscript_number'], 'JCIS-D-26-01234')
+        update_submission_identifiers(self.conn, second, revision_suffix='R2')
+        saved_second = get_submission(self.conn, second)
+        self.assertEqual(saved_second['manuscript_number'], '')
+        self.assertEqual(saved_second['revision_suffix'], 'R2')
+        update_submission_identifiers(self.conn, second, manuscript_number='NEW-1')
+        self.assertEqual(get_submission(self.conn, second)['revision_suffix'], 'R2')
+        for kwargs in [{'manuscript_number': 'x' * 129}, {'revision_suffix': 'x' * 33},
+                       {'manuscript_number': 'bad\nnumber'}, {'revision_suffix': 'R\x001'}]:
+            with self.subTest(kwargs=kwargs), self.assertRaises(WorkflowValidationError):
+                update_submission_identifiers(self.conn, second, **kwargs)
+        self.assertEqual(get_submission(self.conn, second)['manuscript_number'], 'NEW-1')
+        with self.assertRaises(ValueError):
+            update_submission_identifiers(self.conn, 'missing', manuscript_number='X')
+
+    def test_correct_last_transition_requires_audit_and_preserves_history(self):
+        from jfr.tracker import correct_last_transition
+        sub = self.submission('submitted')
+        transition_submission(self.conn, sub, 'under_review', occurred_on='2026-02-01')
+        original = get_submission(self.conn, sub)
+        last_id = original['transitions'][-1]['id']
+        with self.assertRaises(WorkflowValidationError):
+            correct_last_transition(self.conn, sub, 'rejected_desk', '   ')
+        with self.assertRaises(WorkflowValidationError):
+            correct_last_transition(self.conn, sub, 'under_review', 'No change')
+        with self.assertRaises(WorkflowValidationError):
+            correct_last_transition(self.conn, sub, 'accepted', 'Invalid from submitted')
+        with self.assertRaises(WorkflowValidationError):
+            correct_last_transition(self.conn, sub, 'published', 'Wrong path')
+        self.assertEqual(get_submission(self.conn, sub)['current_state'], 'under_review')
+        corrected = correct_last_transition(self.conn, sub, 'rejected_desk', 'Desk screening found a scope mismatch.')
+        saved = get_submission(self.conn, sub)
+        self.assertEqual(saved['current_state'], 'rejected_desk')
+        self.assertEqual(saved['transitions'][-1]['id'], last_id)
+        self.assertEqual(saved['transitions'][-1]['from_state'], 'submitted')
+        self.assertEqual(saved['transitions'][-1]['to_state'], 'rejected_desk')
+        self.assertEqual(len(saved['transitions']), len(original['transitions']))
+        self.assertEqual(len(saved['corrections']), 1)
+        correction = saved['corrections'][0]
+        self.assertEqual(correction['transition_id'], last_id)
+        self.assertEqual(correction['previous_to_state'], 'under_review')
+        self.assertEqual(correction['corrected_to_state'], 'rejected_desk')
+        self.assertEqual(correction['audit_note'], 'Desk screening found a scope mismatch.')
+        # Only the latest event changes; earlier transitions are preserved.
+        later = self.submission()
+        transition_submission(self.conn, later, 'internal_review')
+        transition_submission(self.conn, later, 'awaiting_supervisor_approval')
+        before = get_submission(self.conn, later)
+        correct_last_transition(self.conn, later, 'drafting', 'Supervisor approval not needed for this note.')
+        after = get_submission(self.conn, later)
+        self.assertEqual(after['current_state'], 'drafting')
+        self.assertEqual([t['to_state'] for t in after['transitions']], ['drafting', 'internal_review', 'drafting'])
+        self.assertEqual(after['transitions'][0], before['transitions'][0])
+        self.assertEqual(after['transitions'][-1]['to_state'], 'drafting')
+        # Published records stay immutable through this route.
+        other_ms = create_manuscript(self.conn, 'Another manuscript', 'Abstract', 'Claim')
+        published = self.submission('accepted', manuscript=other_ms)
+        record_publication(self.conn, published, '2026-10-20', doi='10.1234/paper')
+        with self.assertRaises(WorkflowValidationError):
+            correct_last_transition(self.conn, published, 'proofs', 'No')
+
     def test_matching_history_keeps_acceptance_after_publication(self):
         from jfr.matching.engine import build_user_history
         sub = self.submission('accepted')
@@ -220,6 +293,32 @@ class WorkflowRouteTests(WorkflowFixture):
         self.assertEqual(list((self.root / 'attachments').rglob('*.pdf')), [])
         self.assertEqual(get_submission(self.conn, sub)['current_state'], 'accepted')
 
+    def test_registry_filters_and_publication_path_follow_actual_stages(self):
+        from jfr.tracker.workflow import STAGES
+
+        self.submission('rejected_desk')
+        sub = self.submission('accepted')
+        create_manuscript(self.conn, 'Other draft', 'Abstract', 'Claim')
+        self.assertIn('In progress · 2', self.client.get('/manuscripts').text)
+        self.assertIn('No manuscripts published', self.client.get('/manuscripts?status=published').text)
+        record_publication(self.conn, sub, '2026-10-20', doi='10.1234/test')
+        page = self.client.get('/manuscripts?status=published').text
+        for label in ['All · 2', 'In progress · 1', 'Published · 1', 'A test manuscript']:
+            self.assertIn(label, page)
+        self.assertNotIn('Other draft', page)
+        self.assertNotIn(f'/recommend?ms={self.ms}', page)
+        pending = self.client.get('/manuscripts?status=in-progress').text
+        self.assertNotIn('A test manuscript', pending)
+        self.assertIn('Other draft', pending)
+        self.assertIn('All · 2', self.client.get('/manuscripts?status=unknown').text)
+        labels = ' → '.join(label for _, label, _ in STAGES)
+        self.assertIn('Revisions → Revision submitted → Accepted', labels)
+        for url in ['/submissions', f'/submissions/{sub}']:
+            html = self.client.get(url).text
+            self.assertIn(labels, html)
+            self.assertIn('return to peer review', html)
+            self.assertIn('Proofs are optional', html)
+
     def test_workflow_pages_and_pending_comment_gate(self):
         sub = self.submission('under_review')
         self.comment(sub)
@@ -254,6 +353,37 @@ class WorkflowRouteTests(WorkflowFixture):
         self.assertIn('Record publication</a>', detail.text)
         overview = self.client.get('/submissions')
         self.assertIn('already have an active timeline', overview.text)
+
+    def test_identifier_and_correction_routes(self):
+        sub = self.submission('submitted')
+        response = self.client.patch(f'/api/submissions/{sub}/identifiers', json={
+            'manuscript_number': ' JCIS-D-26-00042 ', 'revision_suffix': 'R1'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['manuscript_number'], 'JCIS-D-26-00042')
+        self.assertEqual(response.json()['revision_suffix'], 'R1')
+        invalid = self.client.patch(f'/api/submissions/{sub}/identifiers', json={'manuscript_number': 'x' * 129})
+        self.assertEqual(invalid.status_code, 422)
+        form = self.client.post(f'/submissions/{sub}/identifiers', data={
+            'manuscript_number': 'JCIS-D-26-00043', 'revision_suffix': 'R2'}, follow_redirects=False)
+        self.assertEqual(form.status_code, 303, form.text)
+        self.assertEqual(get_submission(self.conn, sub)['revision_suffix'], 'R2')
+        detail = self.client.get(f'/submissions/{sub}')
+        self.assertIn('JCIS-D-26-00043', detail.text)
+        self.assertIn('Correct the last transition', detail.text)
+        denied = self.client.post(f'/api/submissions/{sub}/correction', json={'to_state': 'under_review', 'audit_note': ''})
+        self.assertEqual(denied.status_code, 422)
+        corrected = self.client.post(f'/api/submissions/{sub}/correction', json={
+            'to_state': 'under_review', 'audit_note': 'Opened in editorial system.'})
+        self.assertEqual(corrected.status_code, 200, corrected.text)
+        self.assertEqual(corrected.json()['current_state'], 'under_review')
+        self.assertEqual(corrected.json()['corrections'][0]['audit_note'], 'Opened in editorial system.')
+        html_form = self.client.post(f'/submissions/{sub}/correction', data={
+            'to_state': 'rejected_desk', 'audit_note': 'Sent to desk rejection in error.'}, follow_redirects=False)
+        self.assertEqual(html_form.status_code, 303, html_form.text)
+        detail = self.client.get(f'/submissions/{sub}')
+        self.assertIn('Sent to desk rejection in error.', detail.text)
+        missing = self.client.post(f'/submissions/{sub}/correction', data={'to_state': 'withdrawn', 'audit_note': ''})
+        self.assertEqual(missing.status_code, 422)
 
     def test_routes_reject_early_publication_invalid_metadata_and_cross_submission_edit(self):
         sub = self.submission('under_review')

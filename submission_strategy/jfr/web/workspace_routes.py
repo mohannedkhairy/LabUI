@@ -63,8 +63,9 @@ def lab_overview(path):
         data["preparation"] = rows(conn, """SELECT e.*,m.title AS manuscript_title FROM experiment e
             LEFT JOIN manuscript m ON m.id=e.manuscript_id WHERE e.status IN ('planned','in_progress')
             ORDER BY (e.scheduled_for IS NULL OR e.scheduled_for=''),e.scheduled_for,e.created_at DESC LIMIT 5""")
-        data["results"] = rows(conn, """SELECT id,name,ran_on,results_md,manuscript_id FROM experiment
-            WHERE status='done' ORDER BY COALESCE(ran_on,updated_at) DESC LIMIT 3""")
+        data["results"] = rows(conn, """SELECT e.id,e.name,e.ran_on,e.results_md,e.manuscript_id,
+            m.title AS manuscript_title FROM experiment e LEFT JOIN manuscript m ON m.id=e.manuscript_id
+            WHERE e.status='done' ORDER BY COALESCE(e.ran_on,e.updated_at) DESC,e.id LIMIT 3""")
     for task in data["tasks"]:
         task["overdue"] = bool(task["due_date"] and task["due_date"] < today.isoformat())
         task["href"] = "/plan?open=task:" + quote(task["id"], safe="")
@@ -97,7 +98,7 @@ def research_overview(paths):
 
 def writing_overview(path, paths):
     data = {"projects": [], "project_count": 0, "manuscripts": [], "manuscript_count": 0,
-            "submissions": [], "active_count": 0, "published_count": 0}
+            "submissions": [], "active_count": 0, "published_count": 0, "in_progress_count": 0}
     with read_db(paths["writing"]) as conn:
         if conn:
             data["project_count"] = conn.execute("SELECT count(*) FROM writing_projects").fetchone()[0]
@@ -106,9 +107,14 @@ def writing_overview(path, paths):
                 FROM writing_projects p ORDER BY p.updated_at DESC LIMIT 5""")
     with read_db(path) as conn:
         if conn:
-            data["manuscript_count"] = conn.execute("SELECT count(*) FROM manuscript").fetchone()[0]
-            data["manuscripts"] = rows(conn, "SELECT id,title FROM manuscript ORDER BY updated_at DESC LIMIT 3")
-            data["published_count"] = conn.execute("SELECT count(*) FROM submission WHERE current_state='published'").fetchone()[0]
+            from jfr.tracker.state_machine import IS_PUBLISHED
+            conn.execute("BEGIN")
+            total, published = conn.execute(
+                f"SELECT count(*), coalesce(sum({IS_PUBLISHED}), 0) FROM manuscript m"
+            ).fetchone()
+            data.update(manuscript_count=total, published_count=published, in_progress_count=total - published)
+            data["manuscripts"] = rows(conn, f"""SELECT m.id,m.title,{IS_PUBLISHED} AS is_published
+                FROM manuscript m ORDER BY m.updated_at DESC,m.id LIMIT 3""")
             from jfr.db.schema import TERMINAL_STATES
             from jfr.tracker.workflow import STATE_LABELS
             excluded = sorted(TERMINAL_STATES)

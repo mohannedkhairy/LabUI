@@ -61,7 +61,7 @@ the supported dependency source for both LabUI and this editable component.
 source submission_strategy/.venv/bin/activate
 
 # Verify
-jfr --version      # prints 0.1.0
+jfr --version      # prints 0.2.0
 ```
 
 To make activation permanent, add this to `~/.bashrc` or `~/.zshrc`:

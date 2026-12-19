@@ -21,7 +21,7 @@ describe("pinned GitHub dashboard fidelity", () => {
     expect(html).toContain("0 papers indexed");
     expect(html).toContain('href="/research/upload"');
     expect(html).toContain('href="/research/style?tab=phrases"');
-    expect(html).toContain('aria-haspopup="dialog">Search everything');
+    expect(html).toMatch(/aria-haspopup="dialog">.*?#search".*?<\/svg>Search everything/);
   });
   it("prioritizes active submissions and renders escaped real-record links", () => {
     const html = render({

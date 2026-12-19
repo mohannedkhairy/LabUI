@@ -6,8 +6,14 @@
 {% endblock %}
 
 {% block content %}
+<nav aria-label="Manuscript status" class="flex flex-wrap gap-4 mb-4 text-sm">
+  {% for key, label, count in [('', 'All', total), ('in-progress', 'In progress', total - published), ('published', 'Published', published)] %}
+  <a href="/manuscripts{% if key %}?status={{ key }}{% endif %}"
+     {% if status == key %}aria-current="page" class="font-semibold underline"{% else %}class="hover:underline"{% endif %}>{{ label }} · {{ count }}</a>
+  {% endfor %}
+</nav>
 {% if manuscripts %}
-<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
   <table class="w-full text-sm">
     <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
       <tr>
@@ -22,7 +28,15 @@
     <tbody class="divide-y divide-gray-100">
       {% for m in manuscripts %}
       <tr class="hover:bg-gray-50">
-        <td class="px-6 py-3 text-gray-800 font-medium">{{ m.title[:55] }}</td>
+        <td class="px-6 py-3 text-gray-800 max-w-xs break-words">
+          <div class="font-medium">{{ m.title }}</div>
+          <span class="chip">{{ 'Published' if m.is_published else 'In progress' }}</span>
+          {% if m.authors %}<div class="text-xs text-gray-500">{{ m.authors.replace('\n', ' · ') }}</div>{% endif %}
+          {% if m.corresponding_author %}<div class="text-xs">Corresponding · {{ m.corresponding_author }}</div>{% endif %}
+          {% if m.target_journal %}<div class="text-xs">Target · {{ m.target_journal }}</div>{% endif %}
+          {% if m.unreadable or m.invalid_links %}<span class="text-xs">Check record</span>{% endif %}
+          {% with ms=m %}{% include "_manuscript_links.html" %}{% endwith %}
+        </td>
         <td class="px-6 py-3 font-mono text-xs text-gray-400">{{ m.id }}</td>
         <td class="px-6 py-3 text-gray-500 text-xs max-w-xs">{{ (m.principal_claim or '')[:80] }}…</td>
         <td class="px-6 py-3">
@@ -34,7 +48,7 @@
         </td>
         <td class="px-6 py-3 text-right text-gray-400">{{ m.created_at[:10] }}</td>
         <td class="px-6 py-3 text-right whitespace-nowrap">
-          <a href="/recommend?ms={{ m.id }}" class="text-indigo-600 hover:underline text-xs mr-3">Recommend</a>
+          {% if not m.is_published %}<a href="/recommend?ms={{ m.id }}" class="text-indigo-600 hover:underline text-xs mr-3">Recommend</a>{% endif %}
           <a href="/manuscripts/{{ m.id }}/edit" class="text-gray-500 hover:underline text-xs mr-3">Edit</a>
           <a href="/submissions?ms={{ m.id }}" class="text-gray-400 hover:underline text-xs">History</a>
         </td>
@@ -43,6 +57,8 @@
     </tbody>
   </table>
 </div>
+{% elif status %}
+<p>No manuscripts {{ 'published' if status == 'published' else 'in progress' }}. <a class="underline" href="/manuscripts">Show all manuscripts</a></p>
 {% else %}
 <div class="bg-white rounded-xl border border-gray-200 shadow-sm px-6 py-16 text-center">
   <p class="text-gray-400 mb-4">No manuscripts yet.</p>

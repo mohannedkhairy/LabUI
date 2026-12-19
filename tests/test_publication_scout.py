@@ -93,6 +93,15 @@ class ScoutPersistenceTests(ScoutFixture):
         self.assertEqual(self.scout.status()["total"], 0)
         self.assertEqual(self.scout.status()["latest"]["sources"]["Crossref"]["rejected_dates"], 3)
 
+        self.assertEqual(self.scout.status()["latest"]["sources"]["Crossref"]["rejected_topic"], 1)
+
+    def test_topic_matches_one_field_at_a_time(self):
+        self.assertFalse(paper(title="Measurements at the nano", abstract="Bubbles grew.").relevant())
+        self.assertFalse(paper(title="  ", abstract="Nanobubbles").relevant())
+        self.assertFalse(paper(title="Microbubbles", abstract="subnanobubbles").relevant())
+        self.assertTrue(paper(title="Stability", abstract="Ultra‑fine gas‑bubbles").relevant())
+        self.assertTrue(paper(title="Nano gas bubbles", abstract="").relevant())
+
     def test_schedule_survives_recreation_and_overdue_scan_runs(self):
         mocks = self.sources([paper()])
         self.scout.run_once(due=True)
@@ -369,6 +378,30 @@ class ScoutWebTests(ScoutFixture):
             self.scout._worker.join(timeout=5)
             self.assertEqual(work.call_count, 1)
             self.assertEqual(self.client.post("/api/scout/run").json()["started"], False)
+
+    def test_fast_repeat_after_scheduled_completion_returns_idle_without_new_work(self):
+        mocks = self.sources([paper()])
+        first = self.scout.run_once(due=True)
+        self.assertEqual(self.scout.report(first)["trigger_source"], "scheduled")
+        self.now += timedelta(seconds=29)
+        response = self.client.post("/api/scout/run")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"started": False, "run_id": None, "running": False})
+        self.assertIsNone(Scout(self.path, clock=lambda: self.now).trigger())
+        self.assertEqual(len(self.scout.reports()), 1)
+        self.assertEqual(mocks[0].call_count, 1)
+        self.now += timedelta(seconds=1)
+        self.assertEqual(self.client.post("/api/scout/run").status_code, 202)
+        self.scout._worker.join(timeout=5)
+        self.assertEqual(self.scout.status()["latest"]["trigger_source"], "manual")
+        self.assertEqual(mocks[0].call_count, 2)
+
+    def test_manual_retry_after_incomplete_scan_is_immediate(self):
+        self.sources(RuntimeError("offline"))
+        self.scout.run_once()
+        self.assertEqual(self.client.post("/api/scout/run").status_code, 202)
+        self.scout._worker.join(timeout=5)
+        self.assertEqual(len(self.scout.reports()), 2)
 
     def test_dashboard_and_default_results_hide_past_weeks_without_deleting_reports(self):
         self.sources([paper()])

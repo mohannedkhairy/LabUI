@@ -1,5 +1,6 @@
 """Wait for local app readiness when systemd starts LabUI."""
 import argparse
+import json
 import time
 import urllib.error
 import urllib.request
@@ -16,6 +17,17 @@ while time.monotonic() < deadline:
             if response.status == 200:
                 print('LabUI is ready:', args.url)
                 break
+    except urllib.error.HTTPError as exc:
+        # A remote reranker outage must not restart an otherwise usable app.
+        with exc:
+            if exc.code == 503:
+                try:
+                    detail = json.load(exc)["detail"]
+                    if isinstance(detail, dict) and detail.get("hybrid_fallback") is True:
+                        print("LabUI started with hybrid search. Reranking is unavailable.")
+                        break
+                except (ValueError, TypeError, KeyError, OSError):
+                    pass
     except (urllib.error.URLError, TimeoutError):
         pass
     time.sleep(1)

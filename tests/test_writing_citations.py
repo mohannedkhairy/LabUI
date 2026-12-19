@@ -153,6 +153,34 @@ class CitationKeysTests(CitationFixture):
             self.assertEqual(client.get('/api/rag/citations/autocomplete?q=').json()['citations'][0]['citation_key'], 'cai2024')
             self.assertEqual(client.get('/api/rag/citations/autocomplete?q=cai').json()['citations'][0]['paper_id'], 'cai-paper')
 
+    def test_editor_lookup_and_catalog_paths_are_independent(self):
+        self.paper()
+        self.paper(pid='other-paper', authors='Ada Smith', year=2025,
+                   title='Sediment cores from the basin')
+        app = FastAPI()
+        app.include_router(router, prefix='/api/rag')
+        with TestClient(app) as client:
+            # The writing sidebar searches indexed papers independently of the
+            # catalog endpoint (min two characters; aliases and metadata intact).
+            searched = client.get('/api/rag/cite/search', params={'q': 'cai', 'limit': 8})
+            self.assertEqual(searched.status_code, 200, searched.text)
+            papers = searched.json()['papers']
+            self.assertEqual([p['paper_id'] for p in papers], ['cai-paper'])
+            self.assertEqual(papers[0]['citation_key'], 'cai2024')
+            self.assertEqual(papers[0]['title'], 'Investigating CO2 nanobubbles for enhanced oil recovery')
+            self.assertEqual(client.get('/api/rag/cite/search', params={'q': 'c'}).json()['papers'], [])
+            # The catalog route either lists every row or searches it when q is set.
+            catalog = client.get('/api/rag/citations/catalog', params={'limit': 50}).json()['citations']
+            self.assertEqual([c['citation_key'] for c in catalog], ['cai2024', 'smith2025'])
+            filtered = client.get('/api/rag/citations/catalog',
+                                  params={'q': 'sediment', 'limit': 50}).json()['citations']
+            self.assertEqual([c['paper_id'] for c in filtered], ['other-paper'])
+            # The editor's @ completion uses the alias-aware autocomplete route.
+            completed = client.get('/api/rag/citations/autocomplete',
+                                   params={'q': '@cai', 'limit': 12}).json()['citations']
+            self.assertEqual([c['paper_id'] for c in completed], ['cai-paper'])
+            self.assertEqual(citations.resolve_key('cai2024')['paper_id'], 'cai-paper')
+
     def test_migration_tool_backs_up_and_preserves_aliases_and_library(self):
         from tools.migrate_citation_keys import migrate
         self.paper(old_key='old-cai')

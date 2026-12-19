@@ -93,10 +93,25 @@ impl Default for ShellConfig {
 }
 
 fn config_path() -> PathBuf {
-    let base = std::env::var("XDG_CONFIG_HOME")
-        .ok()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".config"));
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|value| !value.is_empty()) {
+        return PathBuf::from(xdg).join("labui-desktop").join("config.json");
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // Packaged Windows apps may run without HOME/XDG_CONFIG_HOME. Prefer
+        // the per-user profile rather than resolving relative to the working
+        // directory (which changes between launches).
+        if let Some(appdata) = std::env::var_os("APPDATA").filter(|value| !value.is_empty()) {
+            return PathBuf::from(appdata).join("labui-desktop").join("config.json");
+        }
+        if let Some(profile) = std::env::var_os("USERPROFILE").filter(|value| !value.is_empty()) {
+            return PathBuf::from(profile).join("AppData").join("Roaming").join("labui-desktop").join("config.json");
+        }
+    }
+    let base = std::env::var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map(|home| PathBuf::from(home).join(".config"))
+        .unwrap_or_else(|| PathBuf::from("."));
     base.join("labui-desktop").join("config.json")
 }
 
@@ -295,6 +310,12 @@ fn spawn_engine(app: &tauri::AppHandle, cfg: &ShellConfig) -> Result<(u16, Strin
             cmd.env("ORT_DYLIB_PATH", path);
         }
     }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
     let mut child = cmd.spawn().map_err(|e| format!("Cannot launch LabUI engine: {e}"))?;
     let Some(port) = connect_child(&mut child, &token) else {
         let _ = child.kill();
@@ -359,7 +380,7 @@ fn finish_setup(app: &tauri::AppHandle, cfg: &ShellConfig) -> Result<(), String>
 }
 
 #[tauri::command]
-fn setup_new(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+async fn setup_new(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
     let _guard = CONFIG_LOCK.lock().map_err(|e| e.to_string())?;
     if window.label() != "setup" || app.get_webview_window("main").is_some() {
         return Err("Library setup is already complete.".into());
@@ -375,7 +396,7 @@ fn setup_new(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), 
 }
 
 #[tauri::command]
-fn setup_adopt(app: tauri::AppHandle, window: tauri::WebviewWindow, data_dir: String, stop_python: bool) -> Result<(), String> {
+async fn setup_adopt(app: tauri::AppHandle, window: tauri::WebviewWindow, data_dir: String, stop_python: bool) -> Result<(), String> {
     let _guard = CONFIG_LOCK.lock().map_err(|e| e.to_string())?;
     if window.label() != "setup" || app.get_webview_window("main").is_some() {
         return Err("Library setup is already complete.".into());

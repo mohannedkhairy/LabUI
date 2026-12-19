@@ -2,6 +2,8 @@
 {% block title %}Journals{% endblock %}
 {% block heading %}Journals{% endblock %}
 
+{% block head %}<link rel="stylesheet" href="/static/journal-editor.css">{% endblock %}
+
 {% block content %}
 <!-- ── Add journal sources ─────────────────────────────────────── -->
 <div class="mb-5 bg-white rounded-xl border border-gray-200 shadow-sm p-4">
@@ -70,9 +72,13 @@
   </div>
 </div>
 
+{% with trash_label="Journal", trash_url="/api/trash/journals" %}
+  {% include "_trash.html" %}
+{% endwith %}
+
 <!-- ── Journal table ───────────────────────────────────────────── -->
-<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-  <table class="w-full text-sm">
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
+  <table id="journal-table" class="w-full text-sm">
     <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
       <tr>
         <th class="px-6 py-3 text-left">Journal</th>
@@ -91,9 +97,9 @@
           <div class="font-medium text-gray-800">{{ j.name }}</div>
           <div class="font-mono text-xs text-gray-400">{{ j.id }}</div>
         </td>
-        <td class="px-6 py-3 text-gray-500 capitalize">{{ j.publisher_family }}</td>
+        <td class="px-6 py-3 text-gray-500">{{ j.publisher }}</td>
         <td class="px-6 py-3">
-          {% if j.impact_factor %}
+          {% if j.impact_factor is defined and j.impact_factor is not none %}
           <span class="font-medium
             {% if j.impact_factor >= 8 %}text-green-700
             {% elif j.impact_factor >= 4 %}text-gray-700
@@ -124,11 +130,17 @@
           {% endif %}
         </td>
         <td class="px-6 py-3 text-right whitespace-nowrap">
-          {% if j.submission_url %}
-          <a href="{{ j.submission_url }}" target="_blank"
+          <button type="button" data-edit-journal="{{ j.id }}" aria-label="Edit {{ j.name }}"
+                  class="text-indigo-600 hover:underline text-xs mr-3">Edit</button>
+          {% if j.inactive %}<span class="text-xs text-amber-700 mr-3">Inactive</span>
+          {% else %}<button type="button" class="text-indigo-600 text-xs mr-3 disabled:opacity-50"
+                  data-refresh="{{ j.id }}" onclick="refreshCorpus(this.dataset.refresh)">Refresh articles</button>{% endif %}
+          {% if j.submission_url and j.submission_url.startswith(('https://', 'http://')) %}
+          <a href="{{ j.submission_url }}" target="_blank" rel="noopener noreferrer"
              class="text-indigo-500 hover:underline text-xs mr-3">Portal →</a>
           {% endif %}
-          <button onclick="deleteJournal({{ j.id | tojson }}, {{ j.name | tojson }})"
+          <button type="button" data-id="{{ j.id }}" data-name="{{ j.name }}"
+                  onclick="deleteJournal(this.dataset.id, this.dataset.name)"
                   title="Remove journal" class="text-gray-300 hover:text-red-500 text-xs">✕</button>
         </td>
       </tr>
@@ -139,7 +151,38 @@
 {% endblock %}
 
 {% block scripts %}
+<script type="module">
+import {editJournal} from "/static/journal-editor.js";
+const table = document.getElementById("journal-table");
+table.addEventListener("click", async event => {
+  const button = event.target.closest("[data-edit-journal]");
+  if (!button) return;
+  const saved = await editJournal(button.dataset.editJournal);
+  if (saved) await refreshJournalTable();
+});
+</script>
 <script>
+// Refresh rows without reloading the page or discarding open forms.
+let tableRequest = 0;
+async function refreshJournalTable() {
+  const seq = ++tableRequest;
+  try {
+    const response = await fetch("/journals", {cache: "no-store"});
+    if (!response.ok) throw Error();
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    const rows = page.querySelector("#journal-table tbody");
+    if (seq !== tableRequest) return;
+    if (!rows) throw Error();
+    const focused = document.activeElement?.dataset.editJournal;
+    document.querySelector("#journal-table tbody").replaceWith(rows);
+    rows.querySelectorAll("[data-refresh]").forEach(button => button.disabled = corpusWasRunning);
+    if (focused) Array.from(rows.querySelectorAll("[data-edit-journal]"))
+      .find(button => button.dataset.editJournal === focused)?.focus({preventScroll:true});
+  } catch {
+    setStatus("Could not refresh the journal list. Reload this page to see the latest changes.", false);
+  }
+}
+
 function setStatus(msg, ok) {
   const el = document.getElementById('add-status');
   el.textContent = msg;
@@ -172,9 +215,12 @@ async function searchOnline() {
           <div class="text-sm font-medium text-gray-800 truncate">${esc(j.name)}</div>
           <div class="text-xs text-gray-400">${esc(j.publisher || '—')}${j.issn_print ? ' · ISSN ' + esc(j.issn_print) : ''}${j.issn_electronic ? ' / ' + esc(j.issn_electronic) : ''}</div>
         </div>
-        <button onclick='addOnline(${JSON.stringify(j).replace(/'/g, "&#39;")})'
+        <button type="button" data-lookup-index="${i}"
                 class="ml-3 shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3 py-1.5 rounded-md">Add</button>
       </div>`).join('');
+    out.querySelectorAll('[data-lookup-index]').forEach(button => {
+      button.onclick = () => addOnline(d.results[button.dataset.lookupIndex], button);
+    });
   } catch (e) {
     out.innerHTML = `<div class="text-xs text-red-600">Lookup failed: ${esc(e.message)}</div>`;
   }
@@ -193,12 +239,14 @@ async function postJournal(payload) {
   return r.json();
 }
 
-async function addOnline(j) {
+async function addOnline(j, button) {
+  button.disabled = true;
   try {
     const d = await postJournal(j);
-    setStatus('Added “' + d.name + '”. Reloading…', true);
-    setTimeout(() => location.reload(), 600);
-  } catch (e) { setStatus('Add failed: ' + e.message, false); }
+    button.parentElement.remove();
+    setStatus('Added “' + d.name + '”.', true);
+    await refreshJournalTable();
+  } catch (e) { button.disabled = false; setStatus('Add failed: ' + e.message, false); }
 }
 
 async function addManual() {
@@ -215,16 +263,19 @@ async function addManual() {
     impact_factor: isNaN(ifv) ? null : ifv,
   };
   try {
+    const fields = Array.from(document.querySelectorAll('#manual-pane input, #manual-pane textarea'));
+    const values = fields.map(field => field.value);
     const d = await postJournal(payload);
-    setStatus('Added “' + d.name + '”. Reloading…', true);
-    setTimeout(() => location.reload(), 600);
+    if (fields.every((field, i) => field.value === values[i])) fields.forEach(field => field.value = '');
+    setStatus('Added “' + d.name + '”.', true);
+    await refreshJournalTable();
   } catch (e) { setStatus('Add failed: ' + e.message, false); }
 }
 
 async function deleteJournal(id, name) {
-  if (!confirm('Remove journal “' + name + '”?')) return;
+  if (!confirm('Move “' + name + '” and its articles to Journal trash?')) return;
   try {
-    const r = await fetch('/api/journals/' + encodeURIComponent(id), { method: 'DELETE' });
+    const r = await fetch('/api/trash/journals/' + encodeURIComponent(id), { method: 'POST' });
     if (!r.ok) {
       let msg = 'HTTP ' + r.status;
       try { msg = (await r.json()).detail || msg; } catch (e) {}
@@ -252,6 +303,7 @@ function renderCorpus(st) {
   document.getElementById('corpus-msg').textContent = st.message || '';
 
   btn.disabled = !!st.running;
+  document.querySelectorAll('[data-refresh]').forEach(button => button.disabled = !!st.running);
   btn.textContent = st.running ? 'Refreshing…' : 'Refresh now';
 
   if (st.running) {
@@ -275,10 +327,10 @@ function renderCorpus(st) {
   document.getElementById('corpus-next').textContent =
     st.scheduled && next ? 'Next scheduled: ' + next : (st.scheduled ? '' : 'Auto-refresh disabled');
 
-  // When a run finishes, reload so the Articles/Embedded columns reflect it.
+  // Update article counts even if someone is editing a journal.
   if (corpusWasRunning && !st.running) {
     if (corpusPoll) { clearInterval(corpusPoll); corpusPoll = null; }
-    setTimeout(() => location.reload(), 800);
+    refreshJournalTable();
   }
   corpusWasRunning = !!st.running;
 }
@@ -295,13 +347,15 @@ function startCorpusPolling() {
   corpusPoll = setInterval(pollCorpusOnce, 2000);
 }
 
-async function refreshCorpus() {
+async function refreshCorpus(id) {
   const btn = document.getElementById('corpus-refresh-btn');
   btn.disabled = true;
   btn.textContent = 'Starting…';
   try {
-    const r = await fetch('/api/corpus/refresh/run', { method: 'POST' });
+    const query = id ? '?journal_id=' + encodeURIComponent(id) : '';
+    const r = await fetch('/api/corpus/refresh/run' + query, { method: 'POST' });
     const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || 'Refresh failed.');
     renderCorpus(d.status);
     startCorpusPolling();
   } catch (e) {

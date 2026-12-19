@@ -22,7 +22,13 @@ update metadata without appearing as new discoveries.
 Queries cover **nanobubble**, **nano bubbles**, **ultrafine bubbles**, and
 **ultra fine bubbles**. A result must also mention a nanobubble/ultrafine bubble
 variant in its title or abstract. Matching includes singular/plural forms and
-hyphenation. General microbubble-only papers are excluded.
+hyphenation, including “nano gas bubbles” and “ultra‑fine gas‑bubbles” in
+returned records. The title must be present. The complete phrase must occur
+within the title or within the abstract. A title ending in “nano” and an
+abstract starting with “bubbles” do not qualify. Desktop applies the same
+field boundary to custom phrases. General microbubble-only papers are excluded.
+Each new report counts in-window records that missed the topic separately
+from date rejections. A repeat sighting of a relevant paper is neither.
 
 **Every scan searches only the previous seven complete UTC dates.** A scan on
 2026-11-06 covers 2026-10-30 through 2026-11-05, inclusive. The current partial day
@@ -79,6 +85,15 @@ shutdown releases the active scan so the next startup can retry immediately.
 Network calls have timeouts, bounded retries, and backoff for rate limits/server
 failures.
 
+New reports record the trigger as manual, scheduled or maintenance. The
+scheduler includes startup catch-up and automatic retries. Older reports
+retain their original dates and have no inferred trigger. When a successful
+scan has just finished, another manual request with the same UTC window and
+phrases reuses the result for 30 seconds. This check runs under the same
+SQLite lock as the active lease. It never postpones the next scheduled run.
+Incomplete scans remain immediately retryable. Each independent library
+has its own schedule and history.
+
 `LABUI_SCOUT_ENABLED=0` pauses automatic scans; manual scanning still works. The
 default is enabled. The host must be awake and LabUI running for scheduled scans.
 After updating the checkout, load the feature with:
@@ -92,7 +107,9 @@ The existing private-access middleware also covers the scout pages and API.
 ## API and verification
 
 - `GET /api/scout/status`: schedule, latest report, source results, total discoveries.
-- `POST /api/scout/run`: queue a scan (202), or report an existing scan (200).
+- `POST /api/scout/run`: queue a scan (202), or return 200 with
+  `started=false` when the scan is active or just completed. Check `running`
+  to distinguish those cases.
 - `GET /api/scout/reports?limit=30`: recent reports (maximum 100).
 - `GET /api/scout/papers?run_id=1&offset=0&limit=50`: paginated discoveries;
   omit `run_id` for publications in the current seven-day window.

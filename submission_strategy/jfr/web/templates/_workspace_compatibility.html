@@ -11,7 +11,7 @@
 {% elif path.startswith(('/research', '/library', '/review')) or path == '/lab' %}
   {% set workspace = workspaces[1] %}
 {% else %}{% set workspace = workspaces[0] %}{% endif %}
-{% set workspace_navigation = [{'label':workspace.name,'href':workspace.home,'icon':'M3 10l9-7 9 7v10H3V10z','active':true}] %}
+{% set workspace_navigation = [{'label':workspace.name,'href':workspace.home,'active':true}] %}
 {% set workspace_commands = [
   ['Lab planner','/plan','Lab'],['Tasks','/plan?view=board&kind=task','Lab'],['Equipment inventory','/equipment','Lab'],
   ['Experiments','/plan?view=list&kind=experiment','Lab'],
