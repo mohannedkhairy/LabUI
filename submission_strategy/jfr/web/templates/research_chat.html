@@ -684,7 +684,7 @@ async function saveAnswerToNotes(query, content, button) {
     const title = (query || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Chat answer';
     const note = await labui.api('/api/rag/notes', { title, content, agent: currentAgent });
     button.textContent = 'Saved';
-    toast('Saved to notes', { kind: 'ok', action: { label: 'Open', href: '/research/notes?note=' + encodeURIComponent(note.id) } });
+    toast('Saved to notes', { kind: 'ok', action: { label: 'Open', href: '/research/notes?open=' + encodeURIComponent(note.id) } });
   } catch (e) {
     button.disabled = false;
     failed('The note could not be saved. ' + e.message);

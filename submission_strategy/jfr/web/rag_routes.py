@@ -1537,7 +1537,25 @@ def _write_note(path: Path, meta: dict, body: str) -> None:
         if v:
             lines.append(f"{k}: {v}")
     lines.append("---")
-    path.write_text("\n".join(lines) + "\n\n" + body, encoding="utf-8")
+    # Replace in one step: an interrupted save must not leave half a note.
+    part = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}.tmp")
+    part.write_text("\n".join(lines) + "\n\n" + body, encoding="utf-8")
+    part.replace(path)
+
+
+def _one_line(text: str) -> str:
+    """Titles sit on one frontmatter line; a line break would end the record early."""
+    return " ".join((text or "").split())
+
+
+def _note_preview(title: str, body: str) -> str:
+    """The first words of a note, without Markdown signs or its repeated title."""
+    text = body.lstrip()
+    if text.startswith("# ") and text.split("\n", 1)[0][2:].strip() == title:
+        text = text.partition("\n")[2]
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text[:1200])
+    text = re.sub(r"^\s*(?:#{1,6}|>|[-*+](?: \[[ xX]\])?|\d+\.)\s+|^\s*[|:\- ]{4,}$", "", text, flags=re.M)
+    return " ".join(re.sub(r"[*`|]|__|~~", " ", text).split())[:180]
 
 
 def _folders_path() -> Path:
@@ -1556,11 +1574,15 @@ def _load_folders() -> list[dict]:
 
 def _save_folders(folders: list[dict]) -> None:
     NOTES_DIR.mkdir(parents=True, exist_ok=True)
-    _folders_path().write_text(json.dumps(folders, ensure_ascii=False, indent=2), encoding="utf-8")
+    part = _folders_path().with_suffix(".tmp")
+    part.write_text(json.dumps(folders, ensure_ascii=False, indent=2), encoding="utf-8")
+    part.replace(_folders_path())
 
 
 @router.get("/notes")
-def api_notes_list():
+def api_notes_list(q: str = Query("", max_length=200)):
+    """Every note, latest first; with q, those that hold all of its words."""
+    words = q.casefold().split()
     NOTES_DIR.mkdir(parents=True, exist_ok=True)
     notes = []
     for f in sorted(NOTES_DIR.glob("*.md"), key=lambda x: x.stat().st_mtime, reverse=True):
@@ -1573,12 +1595,16 @@ def api_notes_list():
             for line in body.split("\n"):
                 if line.startswith("# "):
                     title = line[2:].strip(); break
+        if words:
+            text = f"{title}\n{body}".casefold()
+            if not all(word in text for word in words):
+                continue
         notes.append({
             "id": f.stem, "title": title,
             "folder": meta.get("folder") or None,
             "experiment": meta.get("experiment") or None,
             "modified": f.stat().st_mtime,
-            "preview": body[:200].replace("\n", " ").strip(),
+            "preview": _note_preview(title, body),
         })
     return notes
 
@@ -1593,12 +1619,15 @@ class NoteCreate(BaseModel):
 @router.post("/notes")
 def api_notes_create(body: NoteCreate):
     NOTES_DIR.mkdir(parents=True, exist_ok=True)
-    title = (body.title or "Untitled Note").strip()
+    title = _one_line(body.title) or "Untitled Note"
     content = (body.content or "").strip()
     agent = (body.agent or "").strip()
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     safe = re.sub(r"[^\w\-]", "_", title[:40]).strip("_") or "note"
-    note_id = f"{ts}_{safe}"
+    note_id, extra = f"{ts}_{safe}", 1
+    while (NOTES_DIR / f"{note_id}.md").exists():   # two notes in one second
+        extra += 1
+        note_id = f"{ts}_{safe}_{extra}"
     meta = {"title": title, "agent": agent, "date": datetime.now().isoformat()[:19]}
     if body.folder:
         meta["folder"] = body.folder
@@ -1683,12 +1712,13 @@ def api_note_get(note_id: str):
     p = NOTES_DIR / f"{note_id}.md"
     if not p.exists():
         raise HTTPException(404, "not found")
-    return {"id": note_id, "content": p.read_text(encoding="utf-8", errors="replace")}
+    return {"id": note_id, "content": p.read_text(encoding="utf-8", errors="replace"), "modified": p.stat().st_mtime}
 
 
 class NoteUpdate(BaseModel):
     title: str = ""
     content: str = ""
+    base_modified: Optional[float] = None   # refuse to replace a newer version
 
 
 @router.put("/notes/{note_id}")
@@ -1701,9 +1731,11 @@ def api_note_update(note_id: str, body: NoteUpdate):
     p = NOTES_DIR / f"{note_id}.md"
     if not p.exists():
         raise HTTPException(404, "not found")
+    if body.base_modified is not None and abs(p.stat().st_mtime - body.base_modified) > 0.001:
+        raise HTTPException(409, "This note was changed in another window. Copy your text, then reload the note.")
     meta, _ = _parse_frontmatter(p.read_text(encoding="utf-8", errors="replace"))
 
-    title = (body.title or "").strip() or meta.get("title") or note_id
+    title = _one_line(body.title) or meta.get("title") or note_id
     meta["title"] = title
     meta.setdefault("date", datetime.now().isoformat()[:19])
     _write_note(p, meta, f"# {title}\n\n" + (body.content or ""))
@@ -1721,7 +1753,8 @@ def api_note_update(note_id: str, body: NoteUpdate):
                 conn.close()
         except Exception as e:
             print(f"[notes] experiment write-back failed: {e}")
-    return {"id": note_id, "title": title, "experiment": meta.get("experiment"), "synced": synced}
+    return {"id": note_id, "title": title, "experiment": meta.get("experiment"), "synced": synced,
+            "modified": p.stat().st_mtime}
 
 
 @router.delete("/notes/{note_id}")
@@ -1731,7 +1764,26 @@ def api_note_delete(note_id: str):
     p = NOTES_DIR / f"{note_id}.md"
     if not p.exists():
         raise HTTPException(404, "not found")
-    p.unlink()
+    trash = NOTES_DIR / ".trash"
+    trash.mkdir(exist_ok=True)
+    p.replace(trash / p.name)
+    os.utime(trash / p.name)
+    for old in trash.glob("*.md"):   # kept for 30 days
+        if time.time() - old.stat().st_mtime > 30 * 86400:
+            old.unlink(missing_ok=True)
+    return {"ok": True}
+
+
+@router.post("/notes/{note_id}/restore")
+def api_note_restore(note_id: str):
+    if not re.match(r"^[\w\-]+$", note_id):
+        raise HTTPException(400, "invalid id")
+    source, target = NOTES_DIR / ".trash" / f"{note_id}.md", NOTES_DIR / f"{note_id}.md"
+    if not source.exists():
+        raise HTTPException(404, "This note is no longer in the trash.")
+    if target.exists():
+        raise HTTPException(409, "A newer note has this name.")
+    source.replace(target)
     return {"ok": True}
 
 

@@ -121,7 +121,7 @@
         let href;
         if (kind === 'note') {
           const note = await api('/api/rag/notes', { title, content: text });
-          href = '/research/notes?note=' + encodeURIComponent(note.id);
+          href = '/research/notes?open=' + encodeURIComponent(note.id);
         } else if (kind === 'task') {
           const task = await api('/api/tasks', { title, description_md: text || null, due_date: form.date.value || null, status: 'todo', priority: form.priority.value });
           href = '/plan?open=task:' + encodeURIComponent(task.id);
