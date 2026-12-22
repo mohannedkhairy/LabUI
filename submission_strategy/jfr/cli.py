@@ -246,62 +246,28 @@ def corpus_embed(
 def corpus_update_if(
     journal_id: Optional[str] = typer.Argument(None, help="Journal ID to update (all if omitted)"),
 ):
-    """Update impact factors from OpenAlex API (uses 2yr_mean_citedness as proxy)."""
-    from jfr.corpus import fetch_crossref_articles  # just for import check
-    conn = _get_conn()
-    s = get_settings()
+    """Refresh official Journal Impact Factors with JFR_CLARIVATE_API_KEY."""
+    from contextlib import closing
+    from jfr.corpus.metrics import jcr_key, refresh_if
+    from jfr.corpus.refresh import journal_issns
 
-    if journal_id:
-        row = conn.execute("SELECT id, issn_electronic, issn_print FROM journal WHERE id=?", (journal_id,)).fetchone()
-        if row is None:
-            rprint(f"[red]Journal '{journal_id}' not found. Run `jfr corpus init` first.[/red]")
-            raise typer.Exit(1)
-        journals = [dict(row)]
-    else:
-        journals = [dict(r) for r in conn.execute("SELECT id, issn_electronic, issn_print FROM journal").fetchall()]
-
-    if not journals:
-        rprint("[red]No journals found. Run `jfr corpus init` first.[/red]")
+    if not jcr_key():
+        console.print("Set JFR_CLARIVATE_API_KEY or import a JCR CSV on the Journals page.")
         raise typer.Exit(1)
-
-    import httpx
-    import time as _time
-
-    OPENALEX_API = "https://api.openalex.org/sources"
-    UA = "jfr/0.1"
-
-    updated = 0
-    with httpx.Client(timeout=30, headers={"User-Agent": UA}) as client:
-        for j in journals:
-            jid = j["id"]
-            issn = j.get("issn_electronic") or j.get("issn_print")
-            if not issn:
-                rprint(f"[yellow]⚠[/yellow]  {jid}: no ISSN, skipping")
-                continue
-            rprint(f"[cyan]→[/cyan] Fetching IF for {jid} ({issn})…")
+    with closing(_get_conn()) as conn:
+        journals = conn.execute("""SELECT * FROM journal WHERE (? IS NULL OR id=?)
+            AND json_extract(metadata_json,'$.active') IS NOT 0 ORDER BY id""",
+            (journal_id, journal_id)).fetchall()
+        if not journals:
+            console.print("No matching active journals.")
+            raise typer.Exit(1)
+        for row in journals:
+            journal = dict(row)
             try:
-                resp = client.get(OPENALEX_API, params={"filter": f"issn:{issn}", "per-page": 1})
-                resp.raise_for_status()
-                data = resp.json()
-                results = data.get("results", [])
-                if results:
-                    source = results[0]
-                    summary = source.get("summary_stats", {})
-                    new_if = summary.get("2yr_mean_citedness", 0)
-                    if new_if:
-                        conn.execute("UPDATE journal SET impact_factor=? WHERE id=?", (round(new_if, 1), jid))
-                        updated += 1
-                        rprint(f"[green]  ✓[/green] {jid}: IF updated to {round(new_if, 1)}")
-                    else:
-                        rprint(f"[yellow]  ⚠[/yellow]  {jid}: no IF available")
-                else:
-                    rprint(f"[yellow]  ⚠[/yellow]  {jid}: no source found")
-            except Exception as e:
-                rprint(f"[red]  Error:[/red] {e}")
-            _time.sleep(0.5)  # Rate limit protection
-
-    conn.commit()
-    rprint(f"\n[green]✓[/green] Updated {updated} impact factors")
+                value, year = refresh_if(conn, journal, journal_issns(journal))
+                console.print(journal['id'], f"JCR {year} · IF {value}", markup=False)
+            except Exception as exc:
+                console.print(journal['id'], f"IF unchanged · {exc}", markup=False)
 
 
 def _do_embed(conn, jid: str, s):

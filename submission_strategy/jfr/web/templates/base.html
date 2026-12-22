@@ -671,6 +671,9 @@
       <div class="flex gap-2 flex-wrap w-full sm:w-auto justify-start sm:justify-end flex-shrink-0 pb-1 empty:hidden">{% block header_actions %}{% endblock %}</div>
     </header>
     <div id="page-body" class="px-4 sm:px-6 lg:px-8 pb-10">
+      {% if request.scope.get("app") and request.app.state.hosted_light and workspace.id == "research" %}
+      <p class="mb-4 text-sm text-gray-500">This hosted library runs without AI models. Chat, PDF indexing, semantic search and graph extraction are unavailable.</p>
+      {% endif %}
       {% block content %}{% endblock %}
     </div>
   </main>

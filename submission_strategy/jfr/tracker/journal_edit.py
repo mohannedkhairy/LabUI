@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import sys
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 
@@ -21,7 +22,7 @@ def snapshot(conn, journal_id):
     row = conn.execute("SELECT * FROM journal WHERE id=?", (journal_id,)).fetchone()
     if row is None:
         raise LookupError('Journal not found')
-    # A background corpus refresh only changes last_corpus_refresh.
+    # Article refreshes are independent. Changes to the IF or report year conflict.
     source = dict(row)
     source.pop('last_corpus_refresh', None)
     revision = hashlib.sha256(json.dumps(source, sort_keys=True, ensure_ascii=False,
@@ -66,7 +67,7 @@ def edit(conn, journal_id, body):
         raise ValueError('Reopen the journal before saving.')
     updates = {}
     for key, value in body.items():
-        if key == 'base_revision':
+        if key in ('base_revision', 'jcr_year'):
             continue
         if key in _TEXT:
             updates[key] = _text(key, value)
@@ -87,6 +88,19 @@ def edit(conn, journal_id, body):
         conn.execute('BEGIN IMMEDIATE')
         if snapshot(conn, journal_id)['revision'] != body['base_revision']:
             raise StaleJournal('Another window changed this journal. Your edits are still here.')
+        if 'jcr_year' in body:
+            year = body['jcr_year']
+            if (type(year) is not int or not 1997 <= year < datetime.now(UTC).year or
+                    set(updates) != {'impact_factor'} or updates['impact_factor'] is None):
+                raise ValueError('A JCR import requires a report year and a numeric IF.')
+            applied = conn.execute("""UPDATE journal SET metadata_json=json_set(metadata_json,'$.jcr_year',?)
+                WHERE id=? AND json_extract(metadata_json,'$.active') IS NOT 0
+                AND COALESCE(json_extract(metadata_json,'$.jcr_year'),0)<=?""", (year, journal_id, year))
+            if not applied.rowcount:
+                raise ValueError('Journal inactive or already has a newer report.')
+        elif updates.keys() & {'impact_factor', 'issn_print', 'issn_electronic'}:
+            conn.execute("""UPDATE journal SET metadata_json=json_remove(metadata_json,'$.jcr_year')
+                WHERE id=? AND json_type(metadata_json,'$.jcr_year') IS NOT NULL""", (journal_id,))
         # Only the allowlisted column names above are used to construct SQL.
         assignments = ', '.join(f'{key}=?' for key in updates)
         conn.execute(f'UPDATE journal SET {assignments} WHERE id=?', [*updates.values(), journal_id])

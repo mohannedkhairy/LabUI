@@ -270,7 +270,7 @@ journals:
     publisher: Society of Petroleum Engineers
     publisher_family: spe
     issn_print: "1086-055X"
-    issn_electronic: "1086-055X"
+    issn_electronic: "1930-0220"
     is_fully_oa: false
     is_hybrid_oa: true
     impact_factor: 3.2
@@ -347,6 +347,7 @@ journals:
     name: Geoenergy Science and Engineering
     publisher: Elsevier
     publisher_family: elsevier
+    issn_print: "2949-8929"
     issn_electronic: "2949-8910"
     is_fully_oa: false
     is_hybrid_oa: true

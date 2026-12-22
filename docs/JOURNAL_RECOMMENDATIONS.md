@@ -16,8 +16,11 @@ The previous OpenAlex client used unauthenticated cursor pagination. Current
 [OpenAlex paging documentation](https://help.openalex.org/api/paging/) requires
 a key beyond the first cursor page. The client now uses supported basic paging,
 up to 100 results per request and the 10,000-record basic paging boundary. It
-retains earlier successful pages if a later request fails. A first-page failure
-can fall back to Crossref. Failed fetch or embedding steps are reported in the
+retains earlier successful pages if a later request fails. With no abstracts or low coverage, refresh also requests works with only titles.
+It tries distinct electronic and print ISSNs, then Crossref when OpenAlex
+fails or returns no articles. When the newest OpenAlex result predates the
+last check, refresh also looks for newer Crossref deposits. An empty fetch
+leaves the journal's last successful check unchanged. Failed fetch or embedding steps are reported in the
 refresh status rather than being presented as a successful empty refresh.
 
 The host configuration selects at most 100 recent abstracts per active journal
@@ -33,6 +36,33 @@ Journal of Petroleum Science and Engineering is retained as a historical title;
 its [successor is Geoenergy Science and Engineering](https://shop.elsevier.com/journals/geoenergy-science-and-engineering/2949-8910).
 npj Clean Water uses the publisher's [online ISSN 2059-7037](https://www.nature.com/npjcleanwater/volumes).
 
-Impact factors in the starter catalog are stored configuration values. They have
-not been refreshed or represented as current metrics by this repair. No external
-Q1–Q4 data source has been added.
+The starter catalog includes the [online ISSN for SPE Journal](https://portal.issn.org/resource/ISSN/1930-0220)
+and [both ISSNs for Geoenergy Science and Engineering](https://portal.issn.org/resource/ISSN-L/2949-8910).
+Existing registry entries keep their identifiers. Use Edit to correct them.
+
+## Official Journal Impact Factors
+
+OpenAlex and Crossref supply articles only. The registry labels existing
+catalog and manually entered IFs as unverified. Only a successful JCR lookup
+or a confirmed JCR export import adds a report year. The saved IF continues
+to drive the existing recommendation policy. Editing the IF or ISSN clears
+the report year. No refresh rewrites the starter catalog.
+
+- **Automatic lookup** requires [Web of Science Journals API](https://developer.clarivate.com/apis/wos-journal)
+  access. Set `JFR_CLARIVATE_API_KEY` in the server environment, or
+  `LABUI_DESKTOP_CLARIVATE_API_KEY` in the independent desktop app's launch
+  environment. Restart the configured app. Refresh one active journal or all
+  of them. Scheduled server runs use the same lookup. The Python command
+  `jfr corpus update-if [journal_id]` checks just the IF.
+- **Offline import** works in both registries. Choose **Import JCR CSV** and
+  select an official, comma-separated Journal Citation Reports export with
+  ISSN or eISSN and one annual column such as `2025 JIF`. Check the preview
+  before confirming. The browser reads the file locally and sends matched
+  values and the year to the existing journal editor. Use a trusted export,
+  since the app cannot authenticate the file's origin. Unmatched, ambiguous,
+  inactive and older entries are skipped. Each matched journal saves
+  independently. The result lists failed saves for retry.
+
+The API checks the two most recent completed calendar years, newest first.
+A missing, nonnumeric or ambiguous response leaves the stored value intact.
+A failed IF lookup and a failed article fetch are reported separately.

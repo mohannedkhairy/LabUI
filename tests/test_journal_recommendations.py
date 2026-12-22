@@ -126,6 +126,8 @@ class JournalRankingTests(unittest.TestCase):
         with patch.object(corpus_tasks, 'get_settings', return_value=settings), \
              patch.object(corpus_tasks, '_state', state), \
              patch.object(corpus_tasks, 'open_vectors') as vectors, \
+             patch.object(corpus_tasks, 'jcr_key', return_value=''), \
+             patch('jfr.corpus.fetch_crossref_articles', return_value=[]), \
              patch('jfr.corpus.fetch_openalex_articles', return_value=[]), \
              patch('jfr.corpus.openalex_abstract_coverage', return_value=None), \
              patch('jfr.corpus.embed_corpus', return_value=0):
@@ -134,6 +136,7 @@ class JournalRankingTests(unittest.TestCase):
         self.assertEqual(state['phase'], 'partial')
         self.assertEqual(len(state['errors']), 2)
         self.assertEqual(state['articles_added'], 0)
+        self.assertEqual(self.conn.execute("SELECT count(last_corpus_refresh) FROM journal").fetchone()[0], 0)
         self.assertFalse(state['running'])
 
 
@@ -244,6 +247,7 @@ class TitleOnlyTopupTests(unittest.TestCase):
         with patch.object(corpus_tasks, 'get_settings', return_value=settings), \
              patch.object(corpus_tasks, '_state', state), \
              patch.object(corpus_tasks, 'open_vectors') as vectors, \
+             patch.object(corpus_tasks, 'jcr_key', return_value=''), \
              patch('jfr.corpus.fetch_openalex_articles', side_effect=fetch_side_effect) as fetch, \
              patch('jfr.corpus.openalex_abstract_coverage', return_value=coverage), \
              patch('jfr.corpus.embed_corpus', return_value=0):
@@ -260,6 +264,13 @@ class TitleOnlyTopupTests(unittest.TestCase):
         self.assertEqual(fetch.call_count, 2)
         self.assertFalse(fetch.call_args_list[1].kwargs.get('require_abstract', True))
         self.assertIn('title-only', state['warnings'][0]['message'])
+
+    def test_empty_abstract_search_recovered_with_titles_is_successful(self):
+        bare = {'doi': '10.1/b', 'title': 'B', 'abstract': ''}
+        state, fetch = self.refresh(None, [[], [bare]])
+        self.assertFalse(fetch.call_args.kwargs['require_abstract'])
+        self.assertEqual(state['phase'], 'done')
+        self.assertEqual(state['articles_added'], 1)
 
     def test_good_coverage_journal_is_not_topped_up(self):
         full = {'doi': '10.1/a', 'title': 'A', 'abstract': 'text', 'keywords': [], 'topics': []}

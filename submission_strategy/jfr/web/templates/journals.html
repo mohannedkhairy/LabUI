@@ -46,7 +46,11 @@
 <div class="mb-5 bg-white rounded-xl border border-gray-200 shadow-sm p-4">
   <div class="flex items-center justify-between gap-4">
     <div class="min-w-0">
-      <h3 class="text-sm font-semibold text-gray-800">Journal corpus</h3>
+      <h3 class="text-sm font-semibold text-gray-800">Articles and Journal Impact Factors</h3>
+      <p class="text-xs text-gray-500">
+        {% if corpus_status.jcr_configured %}Refresh checks Clarivate for the latest IF.
+        {% else %}Automatic IF updates require a Clarivate Journals API key. Import a JCR CSV to update IFs offline.{% endif %}
+      </p>
       <p id="corpus-msg" class="text-xs text-gray-500 mt-0.5">{{ corpus_status.message }}</p>
     </div>
     <button id="corpus-refresh-btn" onclick="refreshCorpus()"
@@ -54,6 +58,16 @@
       Refresh now
     </button>
   </div>
+
+  <div class="mt-2 text-xs">
+    <button type="button" id="jcr-import" class="text-indigo-600 hover:underline disabled:opacity-50">Import JCR CSV</button>
+    <input type="file" hidden id="jcr-file" accept=".csv,text/csv">
+    <span role="status" id="jcr-result"></span>
+  </div>
+  <details id="refresh-issues" class="mt-2 text-xs text-amber-700" hidden>
+    <summary class="cursor-pointer"></summary>
+    <ul class="mt-1 space-y-1"></ul>
+  </details>
 
   <!-- live progress (shown while a refresh is running) -->
   <div id="corpus-progress" class="mt-3 hidden">
@@ -106,6 +120,7 @@
             {% else %}text-amber-600{% endif %}">
             {{ "%.1f" | format(j.impact_factor) }}
           </span>
+          <div class="text-xs text-gray-500">{% if j.jcr_year %}JCR {{ j.jcr_year }}{% else %}Unverified{% endif %}</div>
           {% else %}
           <span class="text-gray-300">—</span>
           {% endif %}
@@ -119,7 +134,9 @@
           <span class="text-xs text-gray-300">—</span>
           {% endif %}
         </td>
-        <td class="px-6 py-3 text-right text-gray-600">{{ j.article_count }}</td>
+        <td class="px-6 py-3 text-right text-gray-600">{{ j.article_count }}
+          {% if j.last_corpus_refresh %}<div class="text-xs text-gray-500 whitespace-nowrap">Checked {{ j.last_corpus_refresh[:10] }}</div>{% endif %}
+        </td>
         <td class="px-6 py-3 text-right">
           {% if j.article_count > 0 %}
           <span class="{% if j.embedded_count == j.article_count %}text-green-600{% elif j.embedded_count > 0 %}text-amber-600{% else %}text-gray-300{% endif %}">
@@ -134,7 +151,7 @@
                   class="text-indigo-600 hover:underline text-xs mr-3">Edit</button>
           {% if j.inactive %}<span class="text-xs text-amber-700 mr-3">Inactive</span>
           {% else %}<button type="button" class="text-indigo-600 text-xs mr-3 disabled:opacity-50"
-                  data-refresh="{{ j.id }}" onclick="refreshCorpus(this.dataset.refresh)">Refresh articles</button>{% endif %}
+                  data-refresh="{{ j.id }}" onclick="refreshCorpus(this.dataset.refresh)">Refresh articles{% if corpus_status.jcr_configured %} &amp; IF{% endif %}</button>{% endif %}
           {% if j.submission_url and j.submission_url.startswith(('https://', 'http://')) %}
           <a href="{{ j.submission_url }}" target="_blank" rel="noopener noreferrer"
              class="text-indigo-500 hover:underline text-xs mr-3">Portal →</a>
@@ -153,6 +170,22 @@
 {% block scripts %}
 <script type="module">
 import {editJournal} from "/static/journal-editor.js";
+import {importJcr} from "/static/jcr-import.js";
+const picker = document.getElementById("jcr-file");
+const start = document.getElementById("jcr-import");
+const result = document.getElementById("jcr-result");
+start.onclick = () => picker.click();
+picker.onchange = async () => {
+  const file = picker.files[0];
+  if (!file) return;
+  start.disabled = true;
+  result.textContent = "Checking JCR matches…";
+  try {
+    result.textContent = await importJcr(file);
+    await refreshJournalTable();
+  } catch (error) { result.textContent = error.message; }
+  finally { start.disabled = false; picker.value = ""; }
+};
 const table = document.getElementById("journal-table");
 table.addEventListener("click", async event => {
   const button = event.target.closest("[data-edit-journal]");
@@ -302,6 +335,17 @@ function renderCorpus(st) {
   const prog = document.getElementById('corpus-progress');
   document.getElementById('corpus-msg').textContent = st.message || '';
 
+  const issues = document.getElementById('refresh-issues');
+  const entries = [...(st.errors || []), ...(st.warnings || [])];
+  issues.hidden = !entries.length;
+  issues.querySelector('summary').textContent =
+    (st.errors?.length || 0) + ' failed steps · ' + (st.warnings?.length || 0) + ' notices';
+  issues.querySelector('ul').replaceChildren(...entries.map(entry => {
+    const item = document.createElement('li');
+    item.textContent = [entry.journal, entry.phase, entry.message].filter(Boolean).join(' · ');
+    return item;
+  }));
+
   btn.disabled = !!st.running;
   document.querySelectorAll('[data-refresh]').forEach(button => button.disabled = !!st.running);
   btn.textContent = st.running ? 'Refreshing…' : 'Refresh now';
@@ -312,7 +356,7 @@ function renderCorpus(st) {
     const done = st.journals_done || 0;
     const pct = total ? Math.round((done / total) * 100) : 8;
     document.getElementById('corpus-bar').style.width = pct + '%';
-    const phase = st.phase === 'embedding' ? 'Embedding' : 'Fetching';
+    const phase = st.phase === 'embedding' ? 'Embedding' : st.phase === 'metrics' ? 'Checking metrics' : 'Fetching';
     document.getElementById('corpus-detail').textContent =
       `${phase}${st.journal ? ' · ' + st.journal : ''} (${done}/${total})`;
     document.getElementById('corpus-counts').textContent =
@@ -356,8 +400,9 @@ async function refreshCorpus(id) {
     const r = await fetch('/api/corpus/refresh/run' + query, { method: 'POST' });
     const d = await r.json();
     if (!r.ok) throw new Error(d.detail || 'Refresh failed.');
+    corpusWasRunning = true; // A short run can finish before the POST returns.
     renderCorpus(d.status);
-    startCorpusPolling();
+    if (d.status.running) startCorpusPolling();
   } catch (e) {
     document.getElementById('corpus-msg').textContent = 'Failed to start refresh: ' + e.message;
     btn.disabled = false;

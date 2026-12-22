@@ -23,7 +23,7 @@ def _detect_device() -> str:
     return "cpu"
 
 
-_DEVICE = 'remote' if EMBED_PROVIDER == 'lmstudio' else _detect_device()
+_DEVICE = 'disabled' if EMBED_PROVIDER == 'disabled' else ('remote' if EMBED_PROVIDER == 'lmstudio' else _detect_device())
 
 
 def load_embed_model():

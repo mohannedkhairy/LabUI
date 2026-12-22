@@ -48,7 +48,7 @@
           <button class="pub-button" type="submit">Save identifiers</button>
         </form>
       </section>
-      <section class="pub-card"><div class="pub-kicker">Journal</div><h3>{{ journal.name }}</h3><p class="pub-muted">{{ journal.publisher }}{% if journal.impact_factor %} · IF {{ '%.1f'|format(journal.impact_factor) }}{% endif %}</p>{% if journal.submission_url %}<a href="{{ journal.submission_url }}" class="pub-link" target="_blank" rel="noopener">Open journal portal</a>{% endif %}<hr class="pub-divider"><a class="pub-link" href="/manuscripts/{{ manuscript.id }}/edit">Edit manuscript details</a></section>
+      <section class="pub-card"><div class="pub-kicker">Journal</div><h3>{{ journal.name }}</h3><p class="pub-muted">{{ journal.publisher }}{% if journal.impact_factor is not none %} · IF {{ '%.1f'|format(journal.impact_factor) }}{% endif %}</p>{% if journal.submission_url %}<a href="{{ journal.submission_url }}" class="pub-link" target="_blank" rel="noopener">Open journal portal</a>{% endif %}<hr class="pub-divider"><a class="pub-link" href="/manuscripts/{{ manuscript.id }}/edit">Edit manuscript details</a></section>
     </aside>
   </div>
 </div>

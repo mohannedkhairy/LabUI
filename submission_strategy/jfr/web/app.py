@@ -32,9 +32,11 @@ from jfr.db.schema import VALID_TRANSITIONS, TERMINAL_STATES
 async def lifespan(app: FastAPI):
     """Load RAG models (SPECTER2 + reranker) once at startup; non-fatal on failure."""
     from runtime import runtime_report
+    light = os.getenv("LABUI_HOSTED_LIGHT") == "1"
+    app.state.hosted_light = light
     app.state.runtime = runtime_report()
     for name, feature in app.state.runtime["features"].items():
-        if not feature["ready"]:
+        if not light and not feature["ready"]:
             print(f"[runtime] {name} unavailable: {' | '.join(feature['issues'])}; run ./setup.sh")
     # Apply JFR schema (creates new tables like `experiment` idempotently)
     try:
@@ -63,36 +65,44 @@ async def lifespan(app: FastAPI):
             print(f"[jfr] experiment-notes backfill skipped: {e}")
         _conn0.close()
     except Exception as e:
+        if os.getenv("LABUI_HOSTED") == "1":
+            raise
         print(f"[jfr] schema apply FAILED: {e}")
 
     try:
         from jfr.web import rag_routes
         print("[rag] initializing databases…")
         rag_routes.init_databases()
-        print("[rag] loading configured embedder…")
-        from retrieval.embed import load_embed_model, _DEVICE as embed_dev
-        tok, mdl = load_embed_model()
-        print(f"[rag] embed model ready on {embed_dev}")
-        from retrieval.index_identity import ensure_compatible
-        from retrieval.search import _open_db as _open_rag_index
-        index_connection = _open_rag_index()
-        try:
-            ensure_compatible(index_connection)
-        finally:
-            index_connection.close()
-        import memory
-        repaired = memory.repair_vector_index(tok, mdl)
-        if repaired:
-            print(f"[memory] restored vectors for {repaired} stored memories")
-        print("[rag] loading configured reranker…")
-        from retrieval.rerank import load_reranker, _DEVICE as rk_dev
-        rk = load_reranker(allow_degraded=True)
-        rag_routes.set_models(tok, mdl, rk)
-        print(f"[rag] reranker ready on {rk_dev}" if rag_routes.reranker_ready()
-              else "[rag] reranker unavailable, hybrid search active")
-        rag_routes.start_auto_index()
-        app.state.rag_ready = True
+        if light:
+            app.state.rag_ready = False
+            print("[hosted] Web-only profile. Local model loading and PDF indexing are disabled.")
+        else:
+            print("[rag] loading configured embedder…")
+            from retrieval.embed import load_embed_model, _DEVICE as embed_dev
+            tok, mdl = load_embed_model()
+            print(f"[rag] embed model ready on {embed_dev}")
+            from retrieval.index_identity import ensure_compatible
+            from retrieval.search import _open_db as _open_rag_index
+            index_connection = _open_rag_index()
+            try:
+                ensure_compatible(index_connection)
+            finally:
+                index_connection.close()
+            import memory
+            repaired = memory.repair_vector_index(tok, mdl)
+            if repaired:
+                print(f"[memory] restored vectors for {repaired} stored memories")
+            print("[rag] loading configured reranker…")
+            from retrieval.rerank import load_reranker, _DEVICE as rk_dev
+            rk = load_reranker(allow_degraded=True)
+            rag_routes.set_models(tok, mdl, rk)
+            print(f"[rag] reranker ready on {rk_dev}" if rag_routes.reranker_ready()
+                  else "[rag] reranker unavailable, hybrid search active")
+            rag_routes.start_auto_index()
+            app.state.rag_ready = True
     except Exception as e:
+        if light:
+            raise
         print(f"[rag] startup FAILED (jfr still usable, RAG endpoints will 503): {e}")
         app.state.rag_ready = False
 
@@ -113,7 +123,12 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="jfr", version="0.2.0", docs_url="/api/docs", lifespan=lifespan)
-if access_policy := os.environ.get('LABUI_ACCESS_POLICY'):
+if os.getenv("ALTARE") == "1" and os.getenv("LABUI_HOSTED") != "1":
+    raise RuntimeError("Use python deploy/altare.py on Altare.")
+if os.getenv("LABUI_HOSTED") == "1":
+    from jfr.web.hosted import HostedAccess
+    app.add_middleware(HostedAccess)
+elif access_policy := os.environ.get('LABUI_ACCESS_POLICY'):
     from jfr.web.private_access import PrivateAccessMiddleware
     app.add_middleware(PrivateAccessMiddleware, policy_path=access_policy)
 
@@ -1227,7 +1242,9 @@ def journals_page(request: Request):
                FROM corpus_article WHERE journal_id=?""",
             (j["id"],),
         ).fetchone()
-        d["inactive"] = json.loads(d["metadata_json"] or "{}").get("active") is False
+        meta = json.loads(d["metadata_json"] or "{}")
+        d["inactive"] = meta.get("active") is False
+        d["jcr_year"] = meta.get("jcr_year")
         d["article_count"] = counts["article_count"]
         d["embedded_count"] = counts["embedded_count"] or 0
         journals.append(d)
