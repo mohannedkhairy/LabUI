@@ -22,7 +22,7 @@ COPY tests-parity/export_specter_onnx.py deploy/subscriptions/models.py ./
 RUN OMP_NUM_THREADS=2 python models.py
 
 FROM python:3.12-slim-bookworm
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 ca-certificates && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home labui && install -d -o labui -g labui -m 0700 /data
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libfontconfig1 ca-certificates && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home labui && install -d -o labui -g labui -m 0700 /data
 WORKDIR /app
 COPY --from=engine /src/engine/target/release/labui-engine /usr/local/bin/
 COPY --from=engine /src/desktop/binaries/onnxruntime/libonnxruntime.so /usr/local/bin/
