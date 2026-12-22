@@ -35,6 +35,9 @@ DB_PATH          = DATA_DIR / "rag.db"
 MEMORY_DB_PATH   = DATA_DIR / "memory.db"
 RERANKER_CACHE   = DATA_DIR / "reranker"
 
+# LABUI_AI=cloud sends every AI task to the provider accounts in Settings.
+_CLOUD_AI        = os.environ.get("LABUI_AI") == "cloud"
+
 # ── Models ───────────────────────────────────────────────────────────────────
 # Empty selects from the active provider’s model list. RAG_GEN_MODEL pins a preference.
 GEN_MODEL        = (os.environ.get("RAG_GEN_MODEL")
@@ -54,15 +57,15 @@ GEN_MODEL_ALIAS  = (GEN_MODEL.split(":")[0] if GEN_MODEL else "")
 # the embedder requires a re-index. Override only on a fresh/empty index.
 EMBED_MODEL_BASE = os.environ.get("RAG_EMBED_MODEL", "BAAI/bge-m3")
 EMBED_ADAPTER    = ""        # unused with bge-m3; kept for import compatibility
-EMBED_DIM        = int(os.environ.get("RAG_EMBED_DIM", "1024"))
-EMBED_PROVIDER   = os.environ.get('RAG_EMBED_PROVIDER', 'local')
+EMBED_DIM        = 1024 if _CLOUD_AI else int(os.environ.get("RAG_EMBED_DIM", "1024"))
+EMBED_PROVIDER   = 'cloud' if _CLOUD_AI else os.environ.get('RAG_EMBED_PROVIDER', 'local')
 EMBED_BASE_URL   = os.environ.get('RAG_EMBED_BASE_URL', os.environ.get('LM_STUDIO_URL', 'http://localhost:1234/v1'))
 EMBED_QUERY_INSTRUCTION = os.environ.get('RAG_EMBED_QUERY_INSTRUCTION', 'Given a scientific research question, retrieve relevant passages and research findings that answer it.')
 EMBED_REVISION   = os.environ.get('RAG_EMBED_REVISION', '')
 
 # Reranker — sentence-transformers, runs on the detected device (MPS/CUDA/CPU).
 RERANKER_MODEL   = os.environ.get("RAG_RERANKER_MODEL", "BAAI/bge-reranker-v2-m3")
-RERANK_PROVIDER  = os.environ.get('RAG_RERANK_PROVIDER', 'local')
+RERANK_PROVIDER  = 'cloud' if _CLOUD_AI else os.environ.get('RAG_RERANK_PROVIDER', 'local')
 RERANK_BASE_URL  = os.environ.get('RAG_RERANK_BASE_URL', os.environ.get('LM_STUDIO_URL', 'http://localhost:1234/v1'))
 
 # Both backends serve the Ollama-compatible API, directly or through the LM Studio adapter.

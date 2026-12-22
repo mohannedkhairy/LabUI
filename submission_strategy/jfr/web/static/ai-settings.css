@@ -1,0 +1,31 @@
+.ai-settings { display:flex; flex-direction:column; gap:32px; max-width:1040px; }
+.ai-settings h2 { font:400 20px var(--font-display); color:var(--ink); }
+.ai-help { margin-top:6px; max-width:72ch; font-size:13px; line-height:1.65; color:var(--ink-muted); }
+.ai-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:16px; }
+.ai-card { display:flex; flex-direction:column; gap:12px; }
+.ai-card header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.ai-card h3 { font-size:15px; font-weight:600; }
+.ai-card .ai-help { margin:0; }
+.ai-settings label { display:block; font-size:12px; font-weight:500; color:var(--ink-muted); }
+.ai-settings [hidden] { display:none; }
+.ai-settings .field { margin-top:5px; }
+.ai-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:auto; }
+.ai-actions a { margin-left:auto; font-size:12px; color:var(--signal-ink); }
+#ai-roles { margin-top:16px; }
+.ai-role { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,3fr) minmax(0,4fr) auto; align-items:end; gap:14px; padding:16px 20px; border-bottom:1px solid var(--line); }
+.ai-role h3 { font-size:14px; font-weight:600; }
+.ai-role .ai-help { margin-top:2px; font-size:12px; }
+.ai-role-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; padding:16px 20px; }
+.ai-role-foot label { display:flex; align-items:flex-start; gap:9px; max-width:64ch; font-size:13px; font-weight:400; line-height:1.55; }
+.ai-role-foot input { margin-top:3px; }
+.ai-status { min-height:22px; font-size:13px; color:var(--data); }
+.ai-status[data-error="true"] { color:var(--danger); }
+.ai-status:not(:empty) { position:sticky; bottom:14px; padding:11px 15px; border:1px solid var(--line-firm); border-radius:var(--radius-sm); background:var(--raised); }
+.ai-appearance { margin-top:16px; }
+.ai-appearance .seg { max-width:340px; }
+.ai-settings :is(button,input,select,a):focus-visible { outline:2px solid var(--signal); outline-offset:2px; }
+@media(max-width:860px) {
+  .ai-cards { grid-template-columns:minmax(0,1fr); }
+  .ai-role { grid-template-columns:minmax(0,1fr); }
+  .ai-role .toolbar-btn { justify-self:start; }
+}

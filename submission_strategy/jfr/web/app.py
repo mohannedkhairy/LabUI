@@ -74,8 +74,14 @@ async def lifespan(app: FastAPI):
         print("[rag] initializing databases…")
         rag_routes.init_databases()
         if light:
-            app.state.rag_ready = False
-            print("[hosted] Web-only profile. Local model loading and PDF indexing are disabled.")
+            # AI runs at the provider accounts chosen in Settings.
+            import cloud_ai
+            cloud_ai.pin()
+            rag_routes.reload_cloud_models()
+            rag_routes.start_auto_index()
+            rag_routes.sync_cloud_vectors()
+            app.state.rag_ready = True
+            print("[hosted] AI providers are managed in Settings. No local models are loaded.")
         else:
             print("[rag] loading configured embedder…")
             from retrieval.embed import load_embed_model, _DEVICE as embed_dev
@@ -147,6 +153,15 @@ app.include_router(_scout_router, tags=["publication-scout"])
 
 from jfr.web.workspace_routes import router as _workspace_router
 app.include_router(_workspace_router, tags=["workspaces"])
+
+from jfr.web.dashboard import router as _dashboard_router
+app.include_router(_dashboard_router, tags=["dashboard"])
+
+try:
+    from jfr.web.ai_settings_routes import router as _ai_settings_router
+    app.include_router(_ai_settings_router, tags=["settings"])
+except Exception as e:
+    print(f"[settings] router import failed: {e}")
 
 from jfr.web.equipment_routes import router as _equipment_router
 app.include_router(_equipment_router, tags=["equipment"])
@@ -220,7 +235,7 @@ def health():
         features = rag_routes.retrieval_features(features, ranking)
     usable = database_ready and rag_ready and runtime["ready"]
     return {
-        "status": "ok" if usable and ranking else "degraded",
+        "status": "ok" if usable and (ranking or getattr(app.state, "hosted_light", False)) else "degraded",
         "reranker_ready": ranking,
         "hybrid_fallback": usable and not ranking,
         "version": "0.2.0",

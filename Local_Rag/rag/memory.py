@@ -274,7 +274,7 @@ def rename_session(session_id: str, title: str) -> None:
 
 def save_memory(
     content: str,
-    embedding: np.ndarray,
+    embedding: np.ndarray | None,
     session_id: str | None = None,
     source_query: str | None = None,
     memory_type: str = "finding",
@@ -295,6 +295,8 @@ def save_memory(
         (content, memory_id),
     )
     try:
+        if embedding is None:
+            raise ValueError("Stored for keyword search until an embedding model is set up")
         vec_bytes = embedding.astype(np.float32).tobytes()
         conn.execute(
             "INSERT INTO memories_vec (memory_id, embedding) VALUES (?,?)",
@@ -450,18 +452,22 @@ def extract_and_save_memories(
     )
 
     try:
-        resp = _req.post(
-            f"{ollama_url}/v1/chat/completions",
-            json={
-                "model": gen_model,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.1,
-                "stream": False,
-            },
-            timeout=60,
-        )
-        resp.raise_for_status()
-        text = resp.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+        import cloud_ai
+        if cloud_ai.ENABLED:
+            text = cloud_ai.post_chat("", {"messages": [{"role": "user", "content": prompt}]}).json()["message"]["content"].strip()
+        else:
+            resp = _req.post(
+                f"{ollama_url}/v1/chat/completions",
+                json={
+                    "model": gen_model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.1,
+                    "stream": False,
+                },
+                timeout=60,
+            )
+            resp.raise_for_status()
+            text = resp.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
     except Exception as e:
         print(f"[memory] extraction request failed: {e}")
         return []
@@ -489,7 +495,7 @@ def extract_and_save_memories(
     from retrieval.embed import embed_texts as _embed_texts
     saved = []
     try:
-        vecs = _embed_texts(tokenizer, embed_model, findings, [""] * len(findings))
+        vecs = [None] * len(findings) if embed_model is None else _embed_texts(tokenizer, embed_model, findings, [""] * len(findings))
         for finding, vec in zip(findings, vecs):
             mid = save_memory(
                 content=finding,

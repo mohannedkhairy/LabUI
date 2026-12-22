@@ -34,7 +34,6 @@ export interface ReadyResponse {
   status: string;
   allow_writes?: boolean;
   standalone?: boolean;
-  subscription?: boolean;
   engine: string;
   version: string;
   data_dir: string;

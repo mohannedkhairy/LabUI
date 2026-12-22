@@ -517,7 +517,7 @@
   </button>
   <nav class="module-tabs" aria-label="Switch workspace">
     {% for space in workspaces %}
-    <a href="{{ space.home }}" title="{{ space.description }}" {% if space.id == workspace.id %}aria-current="true"{% endif %}>{{ space.name }}</a>
+    <a href="{{ space.home }}" title="{{ space.description }}" {% if space.id == workspace.id and not outside_workspaces %}aria-current="true"{% endif %}>{{ space.name }}</a>
     {% endfor %}
   </nav>
   <a href="/api/docs" class="sidebar-api">API docs ↗</a>
@@ -534,7 +534,7 @@
   <button id="mobile-nav-overlay" type="button" class="mobile-nav-overlay"
           aria-label="Close navigation" onclick="setMobileNav(false)"></button>
   <aside id="app-sidebar" class="module-sidebar">
-    <a href="{{ workspace.home }}" class="module-brand" aria-label="LabUI home" title="LabUI">
+    <a href="/dashboard" class="module-brand" aria-label="LabUI home" title="LabUI">
       <span class="module-brand-mark">{{ module_icon('LabUI', 18) }}</span>
       <span>LabUI<small>Research Workbench</small></span>
     </a>
@@ -580,7 +580,7 @@
           </div>
         </div>
       </div>
-      <div class="flex items-center justify-between" title="Embedding model — fixed by the index">
+      <div class="flex items-center justify-between gap-2" title="Embedding model — fixed by the index">
         <span class="flex items-center gap-2"><span class="status-dot" id="dot-embed"></span>Embeddings</span>
         <span id="lbl-embed" class="font-mono text-[10px] truncate max-w-[110px]" style="color: var(--ink-faint)">—</span>
       </div>
@@ -595,10 +595,11 @@
       </div>
       {% endset %}
       {% endif %}
+      <a href="/settings" class="module-row" aria-label="Settings" title="Settings" {% if request.url.path == '/settings' %}aria-current="page"{% endif %}>{{ module_icon('/settings', 18) }}<span>Settings</span></a>
       <div class="relative" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false">
         <button type="button" @click="open = !open; if (open) appearanceOpened()" class="module-row"
                 :aria-expanded="open" title="Appearance settings — theme, fonts, background" aria-label="Appearance settings">
-          {{ module_icon('/settings', 18) }}<span>Settings</span>
+          {{ module_icon('Dark mode', 18) }}<span>Appearance</span>
         </button>
         <!-- Appearance popover -->
         <div x-show="open" x-cloak x-transition.opacity class="appear-pop scroll-thin" role="dialog" aria-label="Appearance">
@@ -664,15 +665,15 @@
     <header class="sticky top-0 z-10 px-4 sm:px-6 lg:px-8 pt-5 lg:pt-7 pb-4 lg:pb-5 flex flex-wrap sm:flex-nowrap items-end justify-between gap-3 lg:gap-4"
             style="background: linear-gradient(to bottom, var(--surface) 62%, color-mix(in srgb, var(--surface) 85%, transparent) 88%, transparent)">
       <div class="min-w-0 flex-1">
-        <a class="workspace-breadcrumb" href="{{ workspace.home }}">{{ workspace.name }}</a>
+        {% if not outside_workspaces %}<a class="workspace-breadcrumb" href="{{ workspace.home }}">{{ workspace.name }}</a>{% endif %}
         <h1 id="page-title" class="text-[24px] sm:text-[30px] leading-[1.1]" style="color: var(--ink)">{% block heading %}{% endblock %}</h1>
         <p class="text-[13px] mt-1.5" style="color: var(--ink-muted)">{% block subtitle %}{% endblock %}</p>
       </div>
       <div class="flex gap-2 flex-wrap w-full sm:w-auto justify-start sm:justify-end flex-shrink-0 pb-1 empty:hidden">{% block header_actions %}{% endblock %}</div>
     </header>
     <div id="page-body" class="px-4 sm:px-6 lg:px-8 pb-10">
-      {% if request.scope.get("app") and request.app.state.hosted_light and workspace.id == "research" %}
-      <p class="mb-4 text-sm text-gray-500">This hosted library runs without AI models. Chat, PDF indexing, semantic search and graph extraction are unavailable.</p>
+      {% if ai_setup_needed and workspace.id == "research" and not outside_workspaces %}
+      <p class="mb-4 text-sm" style="color: var(--ink-muted)">Chat and summaries need an AI provider. <a href="/settings" style="color: var(--signal-ink)">Connect one in Settings →</a></p>
       {% endif %}
       {% block content %}{% endblock %}
     </div>
@@ -847,15 +848,15 @@
       const rankLabel = document.getElementById('lbl-rerank');
       if (rankLabel && s.reranker_model_name) {
         rankLabel.textContent = s.reranker_model_name.split('/').pop();
-        rankLabel.title = `${s.reranker_model_name} · ${s.reranker_provider === 'lmstudio' ? 'LM Studio' : 'Local'}`;
+        rankLabel.title = `${s.reranker_model_name} · ${s.cloud ? s.reranker_provider : s.reranker_provider === 'lmstudio' ? 'LM Studio' : 'Local'}`;
       }
       window.labuiDefaultModel = configured ? s.gen_model_name : null;
       updateActiveModelLabel();
       const e = document.getElementById('lbl-embed');
       const embeddingName = s.embed_model_name || s.embed_model;
       if (e) {
-        e.textContent = embeddingName ? String(embeddingName).split('/').pop() : (s.embeddings ? 'Ready' : 'Not ready');
-        e.title = embeddingName ? `${embeddingName}${s.embed_dim ? ' · ' + s.embed_dim + ' dimensions' : ''} · ${s.embedding_provider === 'lmstudio' ? 'LM Studio' : 'Local'} · Active index model; changing it requires rebuilding vectors.` : 'Embedding status';
+        e.textContent = embeddingName ? String(embeddingName).split('/').pop() : (s.embeddings ? 'Ready' : s.cloud ? 'Keywords' : 'Not ready');
+        e.title = embeddingName ? `${embeddingName}${s.embed_dim ? ' · ' + s.embed_dim + ' dimensions' : ''} · ${s.cloud ? s.embedding_provider : s.embedding_provider === 'lmstudio' ? 'LM Studio' : 'Local'} · Active index model; changing it requires rebuilding vectors.` : 'Embedding status';
         e.style.color = s.embeddings ? 'var(--ink-muted)' : 'var(--ink-faint)';
       }
       const p = document.getElementById('lbl-papers');
@@ -906,6 +907,8 @@
       window.labuiModels = d.models || [];
       window.labuiModelError = '';
       window.labuiDefaultModel = d.default || null;
+      // A model remembered from a provider that is no longer chosen is not available.
+      if (d.provider === 'cloud' && !window.labuiModels.some(m => m.name === window.labuiModelOverride)) clearActiveModelOverride();
     } catch (e) {
       window.labuiModels = [];
       window.labuiModelError = 'Model list unavailable. Check the connection to ' +
@@ -923,7 +926,7 @@
       const message = document.createElement('div');
       message.className = 'text-center text-[11px] py-3';
       message.style.color = 'var(--ink-faint)';
-      message.textContent = window.labuiModelError || 'No chat models available on the model server.';
+      message.textContent = window.labuiModelError || 'No chat model is set up. Add an AI provider in Settings.';
       list.appendChild(message);
       return;
     }

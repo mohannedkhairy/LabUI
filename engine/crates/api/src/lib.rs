@@ -1,7 +1,6 @@
 //! axum API surface. Routes are ported milestone by milestone against the
 //! Python contract (docs/DESKTOP_APP_PLAN.md §3); keep paths/payloads identical.
 
-mod hosted;
 pub mod ingest;
 mod maintenance;
 mod summaries;
@@ -121,7 +120,7 @@ pub fn router_with_state(config: Config) -> (Router, Arc<AppState>) {
         journals,
     });
 
-    let mut api = Router::new()
+    let api = Router::new()
         .route("/ready", get(ready))
         .route("/health", get(health))
         .merge(dashboard::routes())
@@ -148,12 +147,8 @@ pub fn router_with_state(config: Config) -> (Router, Arc<AppState>) {
         .merge(scout::routes())
         .merge(display::routes())
         .merge(planner::routes())
-        .merge(journals::routes());
-    if std::env::var_os("LABUI_SUBSCRIBER_WORKER").is_some() {
-        assert!(state.config.standalone && state.config.token.as_ref().is_some_and(|t| t.len() >= 32));
-        api = api.route("/hosted/assignment", get(|| async {}).put(|| async {}).post(|| async {}));
-    }
-    let api = api.layer(middleware::from_fn_with_state(state.clone(), require_token));
+        .merge(journals::routes())
+        .layer(middleware::from_fn_with_state(state.clone(), require_token));
 
     let mut app = Router::new().nest("/api", api);
 
@@ -232,12 +227,6 @@ async fn require_token(State(state): State<Arc<AppState>>, OriginalUri(uri): Ori
             return (StatusCode::UNAUTHORIZED, Json(json!({"error": "invalid token"}))).into_response();
         }
     }
-    if std::env::var_os("LABUI_SUBSCRIBER_WORKER").is_some() {
-        let subject = req.headers().get("x-labui-subject").and_then(|s| s.to_str().ok()).unwrap_or("");
-        if let Some(response) = hosted::authorize(&state.config.data_dir, subject, req.method(), path) {
-            return response;
-        }
-    }
     let mutation=matches!(*req.method(),axum::http::Method::POST|axum::http::Method::PUT|axum::http::Method::PATCH|axum::http::Method::DELETE);
     if mutation&&!state.config.allow_writes&&["/api/tasks","/api/experiments","/api/plan","/api/rag/notes","/api/corpus/refresh/run"]
         .iter().any(|prefix|path==*prefix||path.strip_prefix(prefix).is_some_and(|rest|rest.starts_with('/'))){
@@ -300,7 +289,6 @@ async fn ready(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
         "data_dir": cfg.data_dir,
         "allow_writes": cfg.allow_writes,
         "standalone": cfg.standalone,
-        "subscription": std::env::var_os("LABUI_SUBSCRIBER_WORKER").is_some(),
         "rag": rag_ok,
         "rag_db": rag_db,
         "embed": { "model": cfg.embed_model, "dim": cfg.embed_dim, "provider": "lmstudio" },

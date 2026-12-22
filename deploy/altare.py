@@ -25,25 +25,15 @@ def configure():
     os.environ.setdefault("JFR_CORPUS_LIMIT", "100")
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-    os.environ.setdefault("LABUI_HOSTED_LIGHT", "1")
-    if os.environ["LABUI_HOSTED_LIGHT"] == "1":
-        # Avoid importing PyTorch for local device discovery on the web-only installation.
-        os.environ["RAG_EMBED_PROVIDER"] = "disabled"
-        os.environ["RAG_RERANK_PROVIDER"] = "disabled"
+    # No local models: AI tasks use the provider accounts saved in Settings.
+    os.environ["LABUI_HOSTED_LIGHT"] = "1"
+    os.environ["LABUI_AI"] = "cloud"
 
 
 def main():
     import uvicorn
 
     port = int(os.environ.get("PORT") or os.environ.get("SERVER_PORT") or 8770)
-    edition = os.getenv("LABUI_EDITION", "private")
-    if edition == "subscriptions":
-        from subscriptions.gateway import create
-        uvicorn.run(create(), host="0.0.0.0", port=port, workers=1,
-                    proxy_headers=False, access_log=False, server_header=False)
-        return
-    if edition != "private":
-        raise RuntimeError("Unknown LABUI_EDITION")
     configure()
     uvicorn.run("jfr.web.app:app", host="0.0.0.0", port=port, workers=1,
                 proxy_headers=False, lifespan="on", access_log=False, server_header=False)

@@ -6,6 +6,7 @@ or load model weights. Model downloads still happen on first use.
 from __future__ import annotations
 
 import importlib
+import os
 import sqlite3
 
 FEATURES = {
@@ -27,6 +28,14 @@ FEATURES = {
                  ("qdrant_client", "QdrantClient"), ("peft", None)),
     "graph_extraction": (("gliner", "GLiNER"), ("spacy", "load"), ("en_core_web_sm", "load")),
 }
+if os.environ.get("LABUI_AI") == "cloud":
+    # AI runs at the owner's provider. Local model packages are not installed.
+    FEATURES.update(
+        retrieval=(("numpy", None), ("sqlite_vec", "load"), ("anthropic", "Anthropic"), ("tqdm", "tqdm")),
+        pdf_ingestion=(("pymupdf", "open"),),
+        journals=(("feedparser", "parse"), ("apscheduler.schedulers.background", "BackgroundScheduler")),
+    )
+    del FEATURES["graph_extraction"]
 EVALUATION = (("ragas", "evaluate"), ("datasets", "Dataset"),
               ("langchain_community.chat_models", "ChatOllama"),
               ("langchain_community.embeddings", "OllamaEmbeddings"))
@@ -68,6 +77,9 @@ def runtime_report(include_evaluation: bool = False) -> dict:
 
 
 def require_feature(name: str) -> None:
+    if os.environ.get("LABUI_AI") == "cloud" and name == "graph_extraction":
+        raise RuntimeDependencyError("The entity graph needs a local model, so it is not available in the hosted "
+                                     "WebUI. The research map works without one.")
     status = check_feature(name)
     if not status["ready"]:
         setup = "./setup.sh --with-evaluation" if name == "evaluation" else "./setup.sh"

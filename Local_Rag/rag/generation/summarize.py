@@ -171,7 +171,8 @@ def summarize_with_llm(title: str, text: str, model: str, base_url: str = OLLAMA
         "options": {"temperature": 0.3, "top_p": 0.9, "num_ctx": 8192, "num_predict": 768},
     }
     apply_thinking_off(payload, model)
-    r = requests.post(f"{base_url}/api/chat", json=payload, timeout=300)
+    from cloud_ai import post_chat
+    r = post_chat(base_url, payload, timeout=300)
     r.raise_for_status()
     result = r.json()
     if result.get('error'):

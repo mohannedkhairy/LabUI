@@ -22,6 +22,8 @@ def check(directory):
                       LABUI_PUBLIC_URL=site, LABUI_HOSTED_LIGHT="1", LABUI_DATA_DIR=directory,
                       LABUI_SCOUT_ENABLED="0", JFR_CORPUS_AUTOSTART="0", JFR_CORPUS_REFRESH_DAYS="0")
     os.environ.pop("LABUI_PASSWORD", None)
+    for name in ("OPENROUTER_API_KEY", "DASHSCOPE_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
+        os.environ.pop(name, None)
     os.environ.pop("JFR_CLARIVATE_API_KEY", None)
     configure()
     from jfr.web.app import app
@@ -51,6 +53,17 @@ def check(directory):
                 page = client.get(item["href"])
                 assert page.status_code == 200, item["href"]
                 assert "no-store" in page.headers["cache-control"]
+        assert client.get("/").url.path == "/dashboard"
+        for path in ("/dashboard", "/settings"):
+            assert client.get(path).status_code == 200, path
+        # Provider keys: same-origin only, stored privately and never returned.
+        secret, address = "sk-" + secrets.token_urlsafe(24), "/api/settings/ai/providers/anthropic"
+        assert client.put(address, json={"api_key": secret}).status_code == 403
+        saved = client.put(address, json={"api_key": secret}, headers={"Origin": site})
+        assert saved.status_code == 200 and saved.json()["ready"]["chat"], saved.text
+        assert secret not in saved.text + client.get("/api/settings/ai").text
+        assert (Path(directory) / "rag" / "ai-settings.json").stat().st_mode & 0o777 == 0o600
+        assert client.delete(address, headers={"Origin": site}).json()["ready"]["chat"] is False
         record = {"name": "Temporary Journal", "issn_print": "1234-567X"}
         for origin in ("", "https://other.example"):
             response = client.post("/api/journals", json=record, headers={"Origin": origin})
@@ -82,7 +95,7 @@ def check(directory):
         client.auth = ("labui", password)
         assert client.get(f"/api/journals/{jid}/stats").json()["total"] == 1
         assert (Path(directory) / "jfr" / "db.sqlite").is_file()
-    print("Hosted WebUI passed access, navigation, journal refresh and restart checks.")
+    print("Hosted WebUI passed access, navigation, AI settings, journal refresh and restart checks.")
 
 
 if __name__ == "__main__":

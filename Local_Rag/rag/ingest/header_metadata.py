@@ -88,7 +88,8 @@ def extract_header_metadata(headers, model, base_url):
         'the supported title with authors:[] and byline_quote:"". If the title itself is '
         'garbled or uncertain, return {}.'
     )
-    response = requests.post(base_url.rstrip('/') + '/api/chat', json={
+    from cloud_ai import post_chat
+    response = post_chat(base_url, {
         'model': model, 'messages': [{'role': 'system', 'content': system},
                                    {'role': 'user', 'content': json.dumps(headers, ensure_ascii=False)}],
         'stream': False, 'think': False,

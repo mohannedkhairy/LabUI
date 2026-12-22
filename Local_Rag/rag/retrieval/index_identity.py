@@ -7,6 +7,11 @@ from config import EMBED_PROVIDER, EMBED_MODEL_BASE, EMBED_DIM, EMBED_REVISION, 
 
 
 def profile(dimensions=None):
+    if EMBED_PROVIDER == 'cloud':
+        import cloud_ai
+        chosen = cloud_ai.embedding_profile() or {'provider': 'cloud', 'model': '', 'query_instruction': ''}
+        return {**chosen, 'dimensions': dimensions or EMBED_DIM, 'revision': '',
+                'normalization': 'l2', 'document_format': 'title-section-v1'}
     return {'provider': EMBED_PROVIDER, 'model': EMBED_MODEL_BASE,
             'dimensions': dimensions or EMBED_DIM, 'revision': EMBED_REVISION,
             'normalization': 'l2', 'document_format': 'title-section-v1',
@@ -27,6 +32,22 @@ def read_profile(conn):
 def write_profile(conn, value):
     conn.execute('CREATE TABLE IF NOT EXISTS embedding_identity(id INTEGER PRIMARY KEY CHECK(id=1), profile_json TEXT NOT NULL)')
     conn.execute('INSERT OR REPLACE INTO embedding_identity VALUES(1,?)', (json.dumps(value, sort_keys=True),))
+
+
+def cloud_vectors_change(conn):
+    """True when stored vectors belong to a different model than the chosen one."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='chunks_vec'").fetchone():
+        return False
+    return (read_profile(conn) != profile()
+            and bool(conn.execute('SELECT EXISTS(SELECT 1 FROM chunks_vec)').fetchone()[0]))
+
+
+def prepare_cloud_vectors(conn):
+    """Discard vectors of another model. Paper text stays, and is embedded again."""
+    if cloud_vectors_change(conn):
+        conn.execute('DELETE FROM chunks_vec')
+    write_profile(conn, profile())
+    conn.commit()
 
 
 def ensure_compatible(conn, dimensions=None):

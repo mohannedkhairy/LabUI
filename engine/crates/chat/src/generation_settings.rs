@@ -105,28 +105,6 @@ impl GenerationStore {
     pub fn new() -> Self { Self { version:1, active_provider:Provider::Lmstudio, profiles:BTreeMap::new() } }
     pub fn path(cfg: &Config) -> PathBuf { cfg.data_dir.join(".credentials/generation.json") }
     pub fn load(cfg: &Config) -> Result<Self> {
-        let mut store = Self::load_saved(cfg)?;
-        if std::env::var_os("LABUI_SUBSCRIBER_WORKER").is_some() {
-            let provider = Provider::OpenaiCompatible;
-            let mut profile = Profile::default_for(provider, cfg);
-            profile.base_url = "https://inference.altare.global/v1".into();
-            profile.model = std::env::var("LABUI_CHAT_MODEL")?;
-            let key = std::env::var("LABUI_AI_KEY")?;
-            validate_key(&key)?;
-            profile.validate()?;
-            if let Some(previous) = store.profiles.get(&provider) {
-                profile.max_output_tokens = previous.profile.max_output_tokens;
-                profile.structured_output = previous.profile.structured_output.clone();
-                profile.send_sampling = previous.profile.send_sampling;
-                profile.allow_cloud_context = previous.profile.allow_cloud_context;
-                profile.allow_background = previous.profile.allow_background;
-            }
-            store.active_provider = provider;
-            store.profiles.insert(provider, PrivateProfile { profile, api_key:Some(key), remember_key:false });
-        }
-        Ok(store)
-    }
-    fn load_saved(cfg: &Config) -> Result<Self> {
         if !cfg.standalone { return Ok(Self::new()); }
         let path=Self::path(cfg);
         if let Ok(meta)=std::fs::symlink_metadata(&path) {
@@ -180,13 +158,6 @@ impl GenerationStore {
         update.profile.base_url=update.profile.base_url.trim().trim_end_matches('/').to_string();
         update.profile.model=update.profile.model.trim().to_string();
         if update.profile.provider==Provider::Lmstudio { update.profile.base_url=cfg.lm_studio_url.clone(); }
-        if std::env::var_os("LABUI_SUBSCRIBER_WORKER").is_some() {
-            ensure!(update.profile.provider == Provider::OpenaiCompatible &&
-                update.profile.base_url == "https://inference.altare.global/v1" &&
-                update.profile.model == std::env::var("LABUI_CHAT_MODEL")? &&
-                update.api_key.as_deref().unwrap_or("").is_empty() && !update.clear_key && !update.remember_key,
-                "The subscription manages the provider, model and credentials.");
-        }
         update.profile.validate()?;
         ensure!(!(update.clear_key && update.api_key.as_ref().is_some_and(|k|!k.trim().is_empty())),
             "Choose either a new API key or clear key, not both");

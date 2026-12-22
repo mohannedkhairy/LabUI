@@ -161,9 +161,9 @@ def call_model(text, model, base_url):
     # Structured-output generation can be slow, and a long-lived chat instance
     # gradually slows as its KV cache saturates. Allow up to the adapter's own
     # upstream budget (300s) so a slow passage retries later instead of erroring.
-    response = requests.post(
-        base_url.rstrip("/") + "/api/chat", json=payload, timeout=(10, 300)
-    )
+    from cloud_ai import post_chat
+
+    response = post_chat(base_url, payload, timeout=(10, 300))
     response.raise_for_status()
     result = response.json()
     if result.get("error"):
@@ -187,7 +187,7 @@ def extract_findings(
     stop=None,
 ):
     if not model:
-        raise ValueError("Load a local chat model before extracting findings.")
+        raise ValueError("Set up a chat model before extracting findings.")
     with (
         kg.writer_lock(),
         closing(kg.connect(write=True)) as dest,

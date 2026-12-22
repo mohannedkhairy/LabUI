@@ -72,9 +72,9 @@ class WorkspaceNavigationTests(unittest.TestCase):
     def test_command_palette_keeps_tools_from_every_workspace(self):
         commands = workspace_context(request('/plan'))['workspace_commands']
         hrefs = {command[1] for command in commands}
-        for href in ['/write','/research/chat','/library','/submissions','/plan?view=board&kind=task','/spaces/research','/equipment']:
+        for href in ['/write','/research/chat','/library','/submissions','/plan?view=board&kind=task','/spaces/research','/equipment','/dashboard','/settings']:
             self.assertIn(href, hrefs)
-        self.assertEqual({command[2] for command in commands}, {'Lab','Research & AI','Writing & Publishing'})
+        self.assertEqual({command[2] for command in commands}, {'LabUI','Lab','Research & AI','Writing & Publishing'})
 
 
 class WorkspaceRoutesTests(unittest.TestCase):
@@ -101,13 +101,10 @@ class WorkspaceRoutesTests(unittest.TestCase):
         parser.feed(html)
         return parser.links
 
-    def test_default_home_and_preferred_workspace_are_safe_redirects(self):
-        response = self.client.get('/', follow_redirects=False)
-        self.assertEqual(response.headers['location'],'/spaces/lab')
+    def test_home_opens_the_dashboard(self):
+        self.assertEqual(self.client.get('/', follow_redirects=False).headers['location'],'/dashboard')
         self.client.get('/spaces/writing')
-        self.assertEqual(self.client.get('/',follow_redirects=False).headers['location'],'/spaces/writing')
-        self.client.cookies.set('labui_workspace','https://other.example')
-        self.assertEqual(self.client.get('/',follow_redirects=False).headers['location'],'/spaces/lab')
+        self.assertEqual(self.client.get('/',follow_redirects=False).headers['location'],'/dashboard')
         self.assertEqual(self.client.get('/spaces/not-real').status_code,404)
 
     def test_empty_installation_renders_three_distinct_dashboards(self):

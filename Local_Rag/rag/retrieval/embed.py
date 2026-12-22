@@ -23,7 +23,7 @@ def _detect_device() -> str:
     return "cpu"
 
 
-_DEVICE = 'disabled' if EMBED_PROVIDER == 'disabled' else ('remote' if EMBED_PROVIDER == 'lmstudio' else _detect_device())
+_DEVICE = EMBED_PROVIDER if EMBED_PROVIDER in ('disabled', 'cloud') else ('remote' if EMBED_PROVIDER == 'lmstudio' else _detect_device())
 
 
 def load_embed_model():
@@ -32,6 +32,9 @@ def load_embed_model():
     First element is None (no separate tokenizer needed) to preserve the
     (tokenizer, model) tuple shape that existing call sites unpack.
     """
+    if EMBED_PROVIDER == 'cloud':
+        import cloud_ai
+        return None, cloud_ai.encoder()  # None until an embedding model is chosen
     if EMBED_PROVIDER == 'lmstudio':
         model = RemoteEncoder(EMBED_BASE_URL, EMBED_MODEL_BASE, EMBED_DIM, EMBED_QUERY_INSTRUCTION)
         model.encode(['Research retrieval readiness check.'])

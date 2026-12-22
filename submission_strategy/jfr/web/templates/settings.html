@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block heading %}Settings{% endblock %}
+{% block subtitle %}AI providers, models and appearance{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/ai-settings.css">{% endblock %}
+{% block content %}
+<div class="ai-settings">
+  {% if cloud %}
+  <section aria-labelledby="ai-providers-title">
+    <h2 id="ai-providers-title">AI providers</h2>
+    <p class="ai-help">Connect your own account with one or more providers. They bill you directly for what LabUI uses. Your questions, drafts and the text of your papers are sent to the providers you choose for each task. Keys stay on this server and are never shown again.</p>
+    <div id="ai-providers" class="ai-cards"><p class="ai-help">Loading…</p></div>
+  </section>
+  <section aria-labelledby="ai-models-title">
+    <h2 id="ai-models-title">Models</h2>
+    <p class="ai-help">Choose which model does each job. Pick a suggestion or type any model ID your account can use.</p>
+    <form id="ai-roles" class="tile tile-flush" hidden></form>
+  </section>
+  <p id="ai-status" class="ai-status" role="status" aria-live="polite"></p>
+  {% else %}
+  <section><h2>AI models</h2><p class="ai-help">This installation uses its own model server, set in its environment file. Provider accounts are available in the hosted WebUI.</p></section>
+  {% endif %}
+  <section aria-labelledby="appearance-title">
+    <h2 id="appearance-title">Appearance</h2>
+    <div class="tile ai-appearance">
+      <div class="seg"><button type="button" data-set-mode="light">Light</button><button type="button" data-set-mode="dark">Dark</button><button type="button" data-set-mode="system">System</button></div>
+      <p class="ai-help">Themes, fonts and backgrounds are under Appearance in the sidebar.</p>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}{% if cloud %}<script src="/static/ai-settings.js" defer></script>{% endif %}{% endblock %}

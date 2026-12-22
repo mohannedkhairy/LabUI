@@ -16,14 +16,19 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from cloud_ai import ENABLED as LIGHT  # The hosted WebUI reads PDFs without local models.
+
 try:
-    from docling.document_converter import DocumentConverter
+    if LIGHT:
+        DocumentConverter = None
+    else:
+        from docling.document_converter import DocumentConverter
 except ImportError as exc:
     print(f"Error: PDF parser could not import Docling ({type(exc).__name__}: {exc}). "
           f"Run ./setup.sh from the LabUI directory. Interpreter: {sys.executable}", file=sys.stderr)
     sys.exit(1)
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
 from config import PAPERS_PDF_DIR, PAPERS_LIBRARY, PARSED_DIR, MENDELEY_LIBRARY
 from ingest.metadata import load_sources, match as match_metadata
 
@@ -93,11 +98,11 @@ def is_garbled(sections: list[dict], title: str | None = None,
     return garbage_ratio(sample) >= threshold
 
 
-_ocr_converter: DocumentConverter | None = None
+_ocr_converter = None
 _ocr_unavailable = False
 
 
-def _get_ocr_converter() -> DocumentConverter | None:
+def _get_ocr_converter():
     """Lazily build a DocumentConverter that forces full-page OCR, bypassing the
     PDF's (broken) embedded text layer. Returns None if OCR can't be configured."""
     global _ocr_converter, _ocr_unavailable
@@ -265,7 +270,7 @@ def _extract_with_fallback(doc) -> tuple[str | None, list[dict], str]:
     return doc_title, body_sections, refs_raw
 
 
-def _convert(converter: DocumentConverter, pdf_path: Path):
+def _convert(converter, pdf_path: Path):
     try:
         return converter.convert(str(pdf_path)).document
     except Exception as e:
@@ -273,23 +278,33 @@ def _convert(converter: DocumentConverter, pdf_path: Path):
         return None
 
 
-def parse_pdf(pdf_path: Path, library: dict, converter: DocumentConverter,
+def parse_pdf(pdf_path: Path, library: dict, converter,
               metadata_records: list[dict] | None = None) -> dict | None:
     paper_id = _slug(pdf_path)
     stem = pdf_path.stem
 
-    doc = _convert(converter, pdf_path)
-    if doc is None:
-        return None
-
-    doc_title, body_sections, refs_raw = _extract_with_fallback(doc)
+    if LIGHT:
+        from ingest.light_pdf import extract
+        try:
+            doc_title, body_sections, refs_raw = extract(pdf_path)
+        except (OSError, RuntimeError, ValueError) as exc:
+            log.error("Could not read %s: %s", pdf_path.name, exc)
+            return None
+        if sum(len(s["text"]) for s in body_sections) < 200 or is_garbled(body_sections, doc_title):
+            log.error("%s has no readable text. It may be a scan.", pdf_path.name)
+            return None
+    else:
+        doc = _convert(converter, pdf_path)
+        if doc is None:
+            return None
+        doc_title, body_sections, refs_raw = _extract_with_fallback(doc)
     if not body_sections:
         log.error("No readable content extracted from %s", pdf_path.name)
         return None
 
     # Broken font encoding → glyph soup. Re-parse this PDF with forced full-page
     # OCR and keep whichever extraction is cleaner.
-    if is_garbled(body_sections, doc_title):
+    if not LIGHT and is_garbled(body_sections, doc_title):
         ocr_conv = _get_ocr_converter()
         if ocr_conv is not None:
             log.warning("Garbled text in %s (ratio %.2f) — retrying with full-page OCR…",
@@ -402,6 +417,21 @@ def parse_pdf(pdf_path: Path, library: dict, converter: DocumentConverter,
     }
 
 
+UNREADABLE_PATH = PARSED_DIR.parent / "unreadable_pdfs.json"
+
+
+def file_mark(path: Path) -> list:
+    stat = path.stat()
+    return [stat.st_size, int(stat.st_mtime)]
+
+
+def load_unreadable() -> dict:
+    try:
+        return json.loads(UNREADABLE_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def run(limit: int | None = None, force: bool = False) -> None:
     PARSED_DIR.mkdir(parents=True, exist_ok=True)
     library = _load_library()
@@ -410,7 +440,8 @@ def run(limit: int | None = None, force: bool = False) -> None:
     metadata_records = load_sources([MENDELEY_LIBRARY])
     if metadata_records:
         log.info("Loaded %d metadata records from %s", len(metadata_records), MENDELEY_LIBRARY)
-    converter = DocumentConverter()
+    converter = None if LIGHT else DocumentConverter()
+    unreadable = load_unreadable() if LIGHT else {}
 
     if not PAPERS_PDF_DIR.exists():
         print(f"No papers directory at {PAPERS_PDF_DIR} — nothing to parse.")
@@ -431,7 +462,14 @@ def run(limit: int | None = None, force: bool = False) -> None:
             ok += 1
             continue
 
+        if LIGHT and not force and unreadable.get(_slug(pdf_path)) == file_mark(pdf_path):
+            continue
         result = parse_pdf(pdf_path, library, converter, metadata_records)
+        if result is None and LIGHT:
+            # One scanned file must not stop every other paper from being indexed.
+            unreadable[_slug(pdf_path)] = file_mark(pdf_path)
+            UNREADABLE_PATH.write_text(json.dumps(unreadable), encoding="utf-8")
+            continue
         if result is None:
             skipped.append(pdf_path.name)
             continue

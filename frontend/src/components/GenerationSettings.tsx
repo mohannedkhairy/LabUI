@@ -5,7 +5,7 @@ import { setGenerationModel } from "../modelPreference";
 import { alibabaEndpoints, generationRequest, type GenerationProfile, type GenerationSettingsResponse } from "../lib/generationSettings";
 import { NAVIGATION_REQUEST } from "../lib/navigationGuard";
 
-export default function GenerationSettings({hosted = false}: {hosted?: boolean} = {}) {
+export default function GenerationSettings() {
   const client = useQueryClient();
   const settings = useQuery({ queryKey: ["generation-settings"], queryFn: () => api<GenerationSettingsResponse>("/settings/generation") });
   const [draft, setDraft] = useState<GenerationProfile | null>(null);
@@ -54,11 +54,10 @@ export default function GenerationSettings({hosted = false}: {hosted?: boolean} 
         setNotice(`Provider saved and applied. New requests use ${selected?.label ?? draft.provider}. Any running findings batch stops after the current passage.${persisted ? "" : " The model override could only be cleared for this session."}`);
       });
     }}>
-      {hosted && <p className="mb-3 text-sm">Your plan uses {draft.model} on Altare. Choose when LabUI may send research context below.</p>}
-      <p className="mb-3 text-xs" hidden={hosted}>Active provider: <strong>{settings.data.profiles.find((p) => p.profile.provider === settings.data!.active_provider)?.label}</strong></p>
+      <p className="mb-3 text-xs">Active provider: <strong>{settings.data.profiles.find((p) => p.profile.provider === settings.data!.active_provider)?.label}</strong></p>
       {!editable && <p className="mb-3 text-xs">Read-only: API credentials are configured only in an independent writable workspace, never in the live web installation.</p>}
       <fieldset disabled={!editable || busy} className="space-y-3 disabled:opacity-60">
-        <div hidden={hosted}><label className="block text-sm">Generation provider
+        <label className="block text-sm">Generation provider
           <select className="settings-field mt-1" aria-label="Generation provider" value={draft.provider} onChange={(e) => {
             if (dirty && !window.confirm("Discard unsaved generation-provider settings?")) return;
             const next = settings.data!.profiles.find((p) => p.profile.provider === e.target.value)!;
@@ -113,7 +112,6 @@ export default function GenerationSettings({hosted = false}: {hosted?: boolean} 
           }}>Test model (may incur a charge)</button>
         </div>
         <p className="settings-muted text-xs">Discovery is optional; enter a model ID manually if the service has no catalogue. A successful list/test does not prove every model feature or structured-output format works.</p>
-        </div>
         {!cloud && <label className="block text-sm">Maximum output tokens
           <input type="number" min="64" max="65536" required className="settings-field mt-1" value={draft.max_output_tokens}
             onChange={(e) => change({ max_output_tokens: Number(e.target.value) })} />

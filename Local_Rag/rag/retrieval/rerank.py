@@ -15,10 +15,13 @@ def _detect_device() -> str:
     return "cpu"
 
 
-_DEVICE = 'disabled' if RERANK_PROVIDER == 'disabled' else ('remote' if RERANK_PROVIDER == 'lmstudio' else _detect_device())
+_DEVICE = RERANK_PROVIDER if RERANK_PROVIDER in ('disabled', 'cloud') else ('remote' if RERANK_PROVIDER == 'lmstudio' else _detect_device())
 
 
 def load_reranker(*, allow_degraded=False):
+    if RERANK_PROVIDER == 'cloud':
+        import cloud_ai
+        return cloud_ai.reranker()
     if RERANK_PROVIDER == 'lmstudio':
         from retrieval.remote import RemoteModelError, RemoteReranker
         model = RemoteReranker(RERANK_BASE_URL, RERANKER_MODEL)

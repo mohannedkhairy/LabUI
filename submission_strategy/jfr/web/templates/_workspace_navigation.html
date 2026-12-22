@@ -1,3 +1,6 @@
+<nav class="module-list module-home" aria-label="Home">
+  <a href="/dashboard" class="module-row" aria-label="Dashboard" title="Dashboard" {% if on_dashboard %}aria-current="page"{% endif %}>{{ module_icon('/dashboard', 18) }}<span>Dashboard</span></a>
+</nav>
 <h2 class="module-group">{{ workspace.name }}</h2>
 <nav id="workspace-navigation" class="module-list scroll-thin" aria-label="{{ workspace.name }} navigation">
   {% for item in workspace_navigation %}
