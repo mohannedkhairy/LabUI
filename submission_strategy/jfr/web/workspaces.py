@@ -1,5 +1,6 @@
 """Shared workspace ownership and navigation for every HTML renderer."""
 import json
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -22,7 +23,7 @@ WORKSPACES = {
                 link("Equipment inventory", "/equipment")],
     },
     "research": {
-        "id": "research", "name": "Research & AI", "description": "Your papers, local AI, and research agents",
+        "id": "research", "name": "Research & AI", "description": "Your papers, AI chat, and research agents",
         "home": "/spaces/research",
         "primary": link("Chat with papers", "/research/chat"),
         "secondary": link("Add papers", "/research/upload"),
@@ -79,16 +80,27 @@ def active_navigation(request, entry):
     return True
 
 
+def ai_setup_needed():
+    if os.environ.get("LABUI_AI") != "cloud":
+        return False
+    from cloud_ai import ready
+    return not ready("chat")
+
+
 def workspace_context(request):
     space = workspace_for_path(request.url.path, request.cookies.get(COOKIE, "lab"))
     commands = [[item["label"] if item["label"] != "Overview" else space["name"] + " overview",
                  item["href"], space["name"]]
                 for space in WORKSPACES.values() for item in space["nav"]]
     commands.extend([
+        ["Dashboard", "/dashboard", "LabUI"],
+        ["Settings: AI providers and models", "/settings", "LabUI"],
         ["Research agents", "/research/chat#agent-select", "Research & AI"],
         ["Manuscript evidence", "/lab", "Research & AI"],
         ["Phrase bank", "/research/style?tab=phrases", "Writing & Publishing"],
     ])
-    return {"workspace": space, "workspaces": list(WORKSPACES.values()),
+    return {"on_dashboard": request.url.path == "/dashboard",
+            "outside_workspaces": request.url.path in ("/dashboard", "/settings"),
+            "ai_setup_needed": ai_setup_needed(), "workspace": space, "workspaces": list(WORKSPACES.values()),
             "workspace_navigation": [{**entry, "active": active_navigation(request, entry)} for entry in space["nav"]],
             "workspace_commands": commands, "module_icons": MODULE_ICONS}

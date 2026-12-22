@@ -1,0 +1,158 @@
+"""The home dashboard: one page over the Lab, Research and Writing records.
+
+Every section is read on its own, so a damaged database hides one panel and not
+the page. Nothing is created, and no AI model is called.
+"""
+import logging
+import re
+import sqlite3
+from datetime import datetime, timezone
+from urllib.parse import quote
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse
+
+from jfr.config import get_settings
+from jfr.db.schema import TERMINAL_STATES
+from jfr.tracker.state_machine import IS_PUBLISHED
+from jfr.tracker.workflow import STATE_LABELS
+from jfr.web.templating import make_templates
+from jfr.web.workspace_routes import read_db, research_paths, rows
+
+router = APIRouter()
+templates = make_templates()
+log = logging.getLogger(__name__)
+AT_JOURNAL = {"submitted", "under_review", "resubmitted"}
+
+
+def days_since(value, now=None):
+    """Whole UTC days since an aware timestamp. Unknown dates count as zero."""
+    try:
+        then = datetime.fromisoformat((value or "").replace("Z", "+00:00"))
+    except ValueError:
+        return 0
+    if then.tzinfo is None:
+        return 0
+    return max(0, ((now or datetime.now(timezone.utc)) - then).days)
+
+
+def state_tone(state):
+    if "reject" in state:
+        return "danger"
+    if "revision" in state or state == "revising":
+        return "warn"
+    return "success" if state in ("accepted", "published", "proofs") else "brand"
+
+
+def has_table(conn, name):
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (name,)).fetchone() is not None
+
+
+def _manuscripts(data):
+    with read_db(get_settings().db_path) as conn:
+        if conn is None:
+            return
+        total, published = conn.execute(
+            f"SELECT count(*), coalesce(sum({IS_PUBLISHED}), 0) FROM manuscript m").fetchone()
+        select = f"SELECT m.id,m.title,m.created_at,{IS_PUBLISHED} AS is_published FROM manuscript m"
+        recent = rows(conn, select + " ORDER BY m.updated_at DESC,m.id LIMIT 5")
+        current = rows(conn, select + f" WHERE NOT {IS_PUBLISHED} ORDER BY m.updated_at DESC,m.id LIMIT 1")
+        data.update(manuscript_count=total, published_count=published, in_progress_count=total - published,
+                    manuscripts=recent, current_manuscript=current[0] if current else None)
+
+
+def _submissions(data):
+    closed = sorted(TERMINAL_STATES)
+    is_open = f"s.current_state NOT IN ({','.join('?' for _ in closed)})"
+    with read_db(get_settings().db_path) as conn:
+        if conn is None:
+            return
+        count = conn.execute(f"SELECT count(*) FROM submission s WHERE {is_open}", closed).fetchone()[0]
+        active = rows(conn, f"""SELECT s.id,s.current_state,s.submitted_at,s.created_at,
+            m.title AS manuscript_title,j.name AS journal_name
+            FROM submission s JOIN manuscript m ON m.id=s.manuscript_id JOIN journal j ON j.id=s.journal_id
+            WHERE {is_open} ORDER BY s.updated_at DESC,s.id LIMIT 6""", closed)
+    for item in active:
+        state = item["current_state"]
+        item.update(days_elapsed=days_since(item["submitted_at"] or item["created_at"]),
+                    state_label=STATE_LABELS.get(state, state.replace("_", " ")),
+                    tone=state_tone(state), at_journal=state in AT_JOURNAL)
+    data.update(active_sub_count=count, active_subs=active)
+
+
+def _publishing(data):
+    with read_db(get_settings().db_path) as conn:
+        if conn:
+            data.update(total_subs=conn.execute("SELECT count(*) FROM submission").fetchone()[0],
+                        journal_count=conn.execute("SELECT count(*) FROM journal").fetchone()[0])
+
+
+def _library(data):
+    with read_db(research_paths()["papers"]) as conn:
+        if conn:
+            data.update(rag_paper_count=conn.execute("SELECT count(*) FROM papers").fetchone()[0],
+                        rag_chunk_count=conn.execute("SELECT count(*) FROM chunks").fetchone()[0])
+
+
+def _memory(data):
+    with read_db(research_paths()["memory"]) as conn:
+        if conn is None:
+            return
+        if has_table(conn, "sessions"):
+            data.update(chat_session_count=conn.execute("SELECT count(*) FROM sessions").fetchone()[0],
+                        chat_sessions=rows(conn, """SELECT session_id,title,agent_id,updated_at,turn_count
+                            FROM sessions ORDER BY updated_at DESC LIMIT 5"""))
+        if has_table(conn, "memories"):
+            data["recent_findings"] = rows(conn, """SELECT memory_id,content,memory_type FROM memories
+                ORDER BY created_at DESC LIMIT 5""")
+
+
+def _notes(data):
+    from config import NOTES_DIR
+    if not NOTES_DIR.is_dir():
+        return
+    files = sorted((path for path in NOTES_DIR.glob("*.md") if not path.name.startswith(".")),
+                   key=lambda path: path.stat().st_mtime, reverse=True)
+    for path in files[:3]:
+        body = path.read_text(encoding="utf-8", errors="replace")
+        title = path.stem
+        front = re.match(r"---\n(.*?)\n---\n?", body, re.S)
+        if front:
+            body = body[front.end():]
+            named = re.search(r"^title:\s*(.+)$", front[1], re.M)
+            title = named[1].strip().strip("\"'") if named else title
+        body = body.lstrip()
+        if body.startswith("# "):
+            heading, _, body = body.partition("\n")
+            title = heading[2:].strip() if title == path.stem else title
+        data["recent_notes"].append({"id": path.stem, "title": title,
+                                     "preview": " ".join(body.split())[:140]})
+
+
+SECTIONS = (("Manuscripts", _manuscripts), ("Submissions", _submissions), ("Publishing counts", _publishing),
+            ("Library counts", _library), ("Conversations and research memory", _memory), ("Notes", _notes))
+
+
+def snapshot():
+    data = {key: 0 for key in ("manuscript_count", "in_progress_count", "published_count", "active_sub_count",
+                               "total_subs", "journal_count", "rag_paper_count", "rag_chunk_count",
+                               "chat_session_count")}
+    data.update(manuscripts=[], current_manuscript=None, active_subs=[], chat_sessions=[], recent_findings=[],
+                recent_notes=[], warnings=[])
+    for name, read in SECTIONS:
+        try:
+            read(data)
+        except (sqlite3.Error, OSError):
+            log.warning("Dashboard section unavailable: %s", name, exc_info=True)
+            data["warnings"].append(f"{name} could not be loaded.")
+    return data
+
+
+@router.get("/api/dashboard")
+def dashboard_data():
+    return snapshot()
+
+
+@router.get("/dashboard", response_class=HTMLResponse)
+def dashboard_page(request: Request):
+    return templates.TemplateResponse(request, "home.html", {"d": snapshot(), "path_id": lambda v: quote(v, safe="")})

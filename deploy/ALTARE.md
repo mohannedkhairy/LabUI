@@ -1,8 +1,6 @@
 # LabUI WebUI on Altare
 
-For the Rust dashboard, browser Settings, paid subscriber libraries and hosted AI, follow the [subscription deployment guide](subscriptions/README.md).
-
-The private Python edition starts a fresh, single-owner library. It includes the Python WebUI and
+This branch starts a fresh, single-owner library. It includes the Python WebUI and
 uses the checked-in web assets. Your workstation, desktop app and existing research
 data stay separate.
 
@@ -55,20 +53,55 @@ throwaway note, redeploy the same branch and check that the note survives.
 Keep separate backups. If storage does not survive a deploy, use this setup
 only for testing until you have persistent storage.
 
+## Connect an AI provider
+
+No AI model runs on the server. Chat, writing help, summaries and
+meaning-based paper search use your own account with a provider, which bills
+you directly.
+
+1. Open **Settings** in the LabUI sidebar.
+2. Under **AI providers**, paste an API key and choose **Connect**.
+3. Under **Models**, check the suggested model for each task, save, and use
+   **Test**. A test sends one very small request.
+
+| Provider | Chat and writing | Paper search (embeddings) | Search ranking (reranker) |
+| --- | --- | --- | --- |
+| OpenRouter | Yes | Yes | Yes |
+| Alibaba Model Studio | Yes | Yes | Yes |
+| OpenAI | Yes | Yes | No |
+| Anthropic | Yes | No | No |
+| Other OpenAI-compatible service | Depends on the service | Depends on the service | Depends on the service |
+
+Providers can be mixed, for example Anthropic for chat and OpenRouter for
+search. Without an embedding model, search matches keywords. Embeddings must
+have 1,024 dimensions, or come from a model that can shorten them. After a
+change of embedding model, LabUI asks for confirmation and embeds the library
+again in the background.
+
+An Alibaba key works only in its own region, so choose the region of the key or
+enter its workspace address. Coding-plan and token-plan keys are not meant for
+applications. Use a Model Studio API key.
+
+Keys are kept in `rag/ai-settings.json` in the data folder, readable only by the
+app's user, and are never sent back to the browser. If storage does not survive a
+deploy, set `OPENROUTER_API_KEY`, `DASHSCOPE_API_KEY`, `OPENAI_API_KEY` or
+`ANTHROPIC_API_KEY` as a production variable instead. A key saved in Settings
+takes precedence over the variable.
+
+By default, new papers are summarized and findings from chats are saved
+automatically with the background model. Clear the checkbox under **Models** to
+stop this. For current Claude models, Anthropic's automatic fallback is on: if a
+safety check declines a request, another Claude model may answer it.
+
 ## Features and diagnostics
 
-The default profile runs Lab, equipment, Planner, notes, writing, submissions,
-Scout, article refresh and text-based journal matching. It skips local AI
-models, automatic PDF indexing, semantic search, chat and graph extraction.
-The full-model readiness endpoint will report degraded status. Use
-`/healthz` for the web service. For official Journal Impact Factors, use
-**Journals → Import JCR CSV** or configure `JFR_CLARIVATE_API_KEY` as a
-production variable. See [journal refresh](../docs/JOURNAL_RECOMMENDATIONS.md).
-
-The full AI runtime needs a suitably sized machine, the root requirements,
-graph language model, and a reachable private generation service. Only set
-`LABUI_HOSTED_LIGHT=0` after provisioning those dependencies. See
-[hosting](../docs/HOSTING.md). Never publish a workstation model port.
+Uploaded PDFs are read without OCR, so scanned files need selectable text. The
+library status reports files that could not be read. The entity graph needs a
+local model and is not available here. The research map works. For official
+Journal Impact Factors, use **Journals → Import JCR CSV** or configure
+`JFR_CLARIVATE_API_KEY` as a production variable. See
+[journal refresh](../docs/JOURNAL_RECOMMENDATIONS.md). Use `/healthz` for the
+web service.
 
 For a local check with the hosted dependencies, run
 `python deploy/check_altare.py` from the repository root. It uses disposable

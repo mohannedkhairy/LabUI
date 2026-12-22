@@ -61,7 +61,7 @@ async fn read(State(state): State<Arc<AppState>>) -> Response {
         Ok(v) => v, Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e),
     };
     Json(json!({
-        "editable": state.config.standalone && state.config.allow_writes && std::env::var_os("LABUI_SUBSCRIBER_WORKER").is_none(),
+        "editable": state.config.standalone && state.config.allow_writes,
         "running": running, "saved": saved, "restart_required": running != saved,
         "embedding_locked": locked,
         "journal_embedding": {"model": "allenai/specter2", "dimensions": 768, "provider": "native ONNX"},
@@ -71,9 +71,6 @@ async fn read(State(state): State<Arc<AppState>>) -> Response {
 async fn save(State(state): State<Arc<AppState>>, Json(settings): Json<ModelSettings>) -> Response {
     if !state.config.standalone || !state.config.allow_writes {
         return error(StatusCode::CONFLICT, "Model configuration is editable only in a writable independent workspace. Existing-library settings remain in its original configuration.");
-    }
-    if std::env::var_os("LABUI_SUBSCRIBER_WORKER").is_some() {
-        return error(StatusCode::CONFLICT, "Hosted retrieval is managed by your subscription.");
     }
     if let Err(e) = settings.validate() { return error(StatusCode::UNPROCESSABLE_ENTITY, e); }
     // No credentials/query/fragment in a URL exposed back to the settings UI.

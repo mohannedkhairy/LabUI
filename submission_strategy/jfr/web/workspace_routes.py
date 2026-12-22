@@ -194,9 +194,8 @@ def global_search(request: Request, q: str = Query(..., min_length=2, max_length
 
 
 @router.get("/", include_in_schema=False)
-def workspace_home(request: Request):
-    space = WORKSPACES.get(request.cookies.get(COOKIE), WORKSPACES["lab"])
-    return RedirectResponse(space["home"], status_code=307)
+def workspace_home():
+    return RedirectResponse("/dashboard", status_code=307)
 
 
 @router.get("/spaces/{space_id}", response_class=HTMLResponse)

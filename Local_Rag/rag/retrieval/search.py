@@ -118,8 +118,15 @@ def _dense_search(
     conn: sqlite3.Connection, query_vec: np.ndarray, top_n: int, selected_paper_ids: list[str] = None
 ) -> list[str]:
     """Return chunk_ids ranked by cosine similarity via sqlite-vec."""
-    from retrieval.index_identity import ensure_compatible
-    ensure_compatible(conn, len(query_vec))
+    if query_vec is None:
+        return []  # No embedding model is set up: keyword and title search still work.
+    from retrieval.index_identity import EMBED_PROVIDER, ensure_compatible
+    try:
+        ensure_compatible(conn, len(query_vec))
+    except ValueError:
+        if EMBED_PROVIDER != 'cloud':
+            raise
+        return []  # The library is waiting to be embedded with the new model.
     vec_bytes = query_vec.astype(np.float32).tobytes()
     filter_clause = ""
     params = [vec_bytes, top_n]
@@ -249,7 +256,7 @@ def search(
     """
     Full hybrid retrieval pipeline.
     query_vec: normalized float32 vector from the configured embedding model.
-    reranker: configured relevance scorer from retrieval.rerank.
+    reranker: configured relevance scorer from retrieval.rerank, or None for fused order.
     Returns list of chunk dicts with metadata.
     """
     from retrieval.rerank import rerank as do_rerank
@@ -274,7 +281,7 @@ def search(
         return []
 
     try:
-        reranked = do_rerank(reranker, query, candidates, top_n=top_k * 2)
+        reranked = candidates[:top_k * 2] if reranker is None else do_rerank(reranker, query, candidates, top_n=top_k * 2)
     except RemoteModelError:
         if on_rerank_error is None:
             raise

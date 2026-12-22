@@ -53,7 +53,9 @@ def _run(kind, values):
 
             from jfr.web.rag_routes import OLLAMA_BASE_URL, resolve_gen_model
 
-            model = resolve_gen_model()
+            import cloud_ai
+
+            model = cloud_ai.role("background")["model"] if cloud_ai.ENABLED else resolve_gen_model()
             stats = extract_findings(
                 model,
                 OLLAMA_BASE_URL,

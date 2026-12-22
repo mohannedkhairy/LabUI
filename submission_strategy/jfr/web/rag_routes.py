@@ -52,6 +52,8 @@ from config import (  # noqa: E402  — comes from Local_Rag/rag/config.py
 )
 from retrieval.embed import load_embed_model, embed_query as _embed_query  # noqa: E402
 from retrieval.rerank import load_reranker  # noqa: E402
+from retrieval.remote import RemoteModelError  # noqa: E402
+import cloud_ai  # noqa: E402
 from retrieval.search import search as _search  # noqa: E402
 from generation.validate import validate_citations  # noqa: E402
 from generation.citations import build_citation_map, build_references, strip_model_references  # noqa: E402
@@ -95,6 +97,103 @@ def _get_models():
     return _tokenizer, _embed_model, _reranker
 
 
+def _query_vector(query: str, warnings: list) -> Any:
+    """Embed a question. Cloud search continues with keywords when it cannot."""
+    tok, emb, _ = _get_models()
+    if emb is None:
+        if cloud_ai.ENABLED:
+            return None
+        raise HTTPException(503, "embedding model not loaded")
+    try:
+        return _embed_query(tok, emb, query)
+    except RemoteModelError as exc:
+        if not cloud_ai.ENABLED:
+            raise
+        warnings.append(f"Keyword search only. {exc}")
+        return None
+
+
+def generator_label() -> str:
+    return cloud_ai.provider_label() if cloud_ai.ENABLED else GEN_PROVIDER
+
+
+# ── Cloud vectors ─────────────────────────────────────────────────────────────
+def reload_cloud_models() -> None:
+    set_models(None, cloud_ai.encoder(), cloud_ai.reranker())
+
+
+def _vectors_missing() -> int:
+    """How many stored passages still need an embedding from the chosen model."""
+    if _embed_model is None or not DB_PATH.exists():
+        return 0
+    from retrieval.index_identity import cloud_vectors_change
+    conn = _open_db()
+    try:
+        total = conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+        if cloud_vectors_change(conn):
+            return total
+        return total - conn.execute("SELECT COUNT(*) FROM chunks_vec").fetchone()[0]
+    except sqlite3.Error:
+        return 0
+    finally:
+        conn.close()
+
+
+def _sync_cloud_vectors() -> None:
+    """Embed passages and memories that the chosen model has not seen yet."""
+    with _index_run_lock:
+        try:
+            tokenizer, model, _ = _get_models()
+            if model is None:
+                return
+            missing = _vectors_missing()
+            if missing:
+                _ingest_state.update(running=True, last_returncode=None,
+                                     message=f"Preparing meaning-based search for {missing} passages…")
+                run = subprocess.run([sys.executable, "-m", "ingest.build_index"],
+                                     capture_output=True, text=True, cwd=str(RAG_ROOT))
+                lines = [line for line in run.stderr.splitlines() if line.strip()]
+                _ingest_state.update(running=False, last_returncode=run.returncode, message=(
+                    "Meaning-based search is ready ✓" if run.returncode == 0
+                    else (lines[-1] if lines else "Search preparation stopped.")[-300:]))
+                if run.returncode:
+                    return
+            _mem.repair_vector_index(tokenizer, model)
+        except Exception as exc:  # noqa: BLE001 -- shown in the library status
+            _ingest_state.update(running=False, last_returncode=1, message=f"Search preparation stopped: {exc}")
+
+
+def sync_cloud_vectors() -> None:
+    _ingest_trigger_executor.submit(_sync_cloud_vectors)
+
+
+def _unreadable_ids() -> set[str]:
+    """PDFs already found to hold no text, unless the file has changed since."""
+    if not cloud_ai.ENABLED:
+        return set()
+    from ingest.parse_pdfs import file_mark, load_unreadable
+    known = load_unreadable()
+    return {slug for path in _list_pdf_files()
+            if (slug := _pdf_slug(path.stem)) in known and known[slug] == file_mark(path)}
+
+
+def _library_message(count: int) -> str:
+    unreadable = len(_unreadable_ids())
+    note = f". {unreadable} could not be read; scanned PDFs need selectable text" if unreadable else ""
+    return f"Up to date ({count} PDFs){note}"
+
+
+def _indexed_message(new_ids: set[str]) -> str:
+    unreadable = len(new_ids & _unreadable_ids())
+    note = f". {unreadable} could not be read; scanned PDFs need selectable text" if unreadable else ""
+    return f"Indexed {len(new_ids) - unreadable} paper(s) ✓{note}"
+
+
+def _queue_automatic_summaries() -> None:
+    if not cloud_ai.ENABLED or (cloud_ai.automatic() and cloud_ai.ready("background")):
+        _summary_executor.submit(_run_summary_build)
+
+
 def reranker_ready():
     from retrieval.remote import RemoteReranker
     model = _get_models()[2]
@@ -103,7 +202,7 @@ def reranker_ready():
 
 def retrieval_features(features, ranking):
     """Combine runtime dependency checks with the live ranking state."""
-    if ranking or "retrieval" not in features:
+    if ranking or cloud_ai.ENABLED or "retrieval" not in features:
         return features
     retrieval = features["retrieval"]
     issues = [*retrieval.get("issues", []), "Reranker unavailable"]
@@ -141,6 +240,8 @@ def _resolve_pdf_path(source_pdf: Optional[str]) -> Optional[Path]:
 
 def _generator_tags() -> list[dict]:
     """Read the compatible model catalogue once per request, without inference."""
+    if cloud_ai.ENABLED:
+        return [{"name": name} for name in cloud_ai.chat_models()]
     response = requests.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=3)
     response.raise_for_status()
     tags = response.json()["models"]
@@ -162,6 +263,8 @@ _resolved_gen_model: Optional[str] = None
 
 def resolve_gen_model(force: bool = False) -> str:
     """Choose a listed model by pinned name, preferred substring, then catalogue order."""
+    if cloud_ai.ENABLED:
+        return next(iter(cloud_ai.chat_models()), "")
     if _resolved_gen_model and not force:
         return _resolved_gen_model
     return _select_gen_model(list_ollama_models())
@@ -169,6 +272,8 @@ def resolve_gen_model(force: bool = False) -> str:
 
 def _select_gen_model(names: list[str]) -> str:
     global _resolved_gen_model
+    if cloud_ai.ENABLED:
+        return next(iter(names), "")
     chosen = ""
     if GEN_MODEL:
         if GEN_MODEL in names:
@@ -298,11 +403,17 @@ def _index_clip_chunk(clip_id: str, paper_id: str, text: str, page: int) -> bool
     if not text:
         return False
     tok, emb, _ = _get_models()
-    if emb is None or not DB_PATH.exists():
+    if (emb is None and not cloud_ai.ENABLED) or not DB_PATH.exists():
         return False
     try:
         from retrieval.embed import embed_texts
-        vec = embed_texts(tok, emb, [text])[0].astype("float32")
+        vec = None
+        try:
+            if emb is not None and not (cloud_ai.ENABLED and _vectors_missing()):
+                vec = embed_texts(tok, emb, [text])[0].astype("float32")
+        except RemoteModelError:
+            if not cloud_ai.ENABLED:
+                raise  # In cloud mode the text is saved now and embedded later.
         conn = _open_db()
         try:
             if not conn.execute("SELECT 1 FROM papers WHERE paper_id=?", (paper_id,)).fetchone():
@@ -314,10 +425,11 @@ def _index_clip_chunk(clip_id: str, paper_id: str, text: str, page: int) -> bool
                 " VALUES (?,?,?,?,?,?,?)",
                 (chunk_id, paper_id, "Saved highlight", page, page, 1000000, text),
             )
-            conn.execute(
-                "INSERT OR REPLACE INTO chunks_vec (chunk_id, embedding) VALUES (?,?)",
-                (chunk_id, vec.tobytes()),
-            )
+            if vec is not None:
+                conn.execute(
+                    "INSERT OR REPLACE INTO chunks_vec (chunk_id, embedding) VALUES (?,?)",
+                    (chunk_id, vec.tobytes()),
+                )
             conn.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('rebuild')")
             conn.commit()
             return True
@@ -431,6 +543,7 @@ def _load_style_samples() -> Optional[str]:
 
 def _auto_index_loop() -> None:
     time.sleep(60)
+    retry_vectors = 0.0
     while True:
         try:
             _ingest_state["last_check"] = time.time()
@@ -444,7 +557,7 @@ def _auto_index_loop() -> None:
 
             pdf_files = _list_pdf_files()
             pdf_id_map = {_pdf_slug(p.stem): p for p in pdf_files}
-            new_ids = set(pdf_id_map.keys()) - existing_ids
+            new_ids = set(pdf_id_map.keys()) - existing_ids - _unreadable_ids()
             _ingest_state["new_count"] = len(new_ids)
 
             if new_ids and not _index_run_lock.acquire(blocking=False):
@@ -477,15 +590,19 @@ def _auto_index_loop() -> None:
                         if r2.returncode != 0:
                             _ingest_state["message"] = f"build_index failed (exit {r2.returncode}): {_tail(r2.stdout, r2.stderr)}"
                         else:
-                            _ingest_state["message"] = f"Indexed {len(new_ids)} paper(s) ✓"
+                            _ingest_state["message"] = _indexed_message(new_ids)
                             # Generate summaries for the newly indexed papers in the
                             # background so they're ready when the user opens a paper.
-                            _summary_executor.submit(_run_summary_build)
+                            _queue_automatic_summaries()
                 finally:
                     _ingest_state["running"] = False
                     _index_run_lock.release()
-            else:
-                _ingest_state["message"] = f"Up to date ({len(pdf_files)} PDFs)"
+            elif cloud_ai.ENABLED and time.monotonic() >= retry_vectors and _vectors_missing():
+                # A provider outage or an empty account can stop embedding part-way.
+                retry_vectors = time.monotonic() + 3600
+                sync_cloud_vectors()
+            elif not cloud_ai.ENABLED or not _vectors_missing():
+                _ingest_state["message"] = _library_message(len(pdf_files))
 
         except Exception as exc:
             _ingest_state["message"] = f"Error: {exc}"
@@ -550,6 +667,8 @@ _mem_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mem-extrac
 
 def _async_extract_memory(query, answer, session_id, tok, emb,
                           base_url=OLLAMA_BASE_URL, gen_model=GEN_MODEL):
+    if cloud_ai.ENABLED and not cloud_ai.automatic():
+        return
     try:
         _mem.extract_and_save_memories(
             query=query, answer=answer, session_id=session_id,
@@ -569,7 +688,7 @@ def api_agents():
 # ── /models ───────────────────────────────────────────────────────────────────
 @router.get("/models")
 def api_models():
-    provider = {"provider": GEN_PROVIDER_ID, "provider_label": GEN_PROVIDER}
+    provider = {"provider": "cloud" if cloud_ai.ENABLED else GEN_PROVIDER_ID, "provider_label": generator_label()}
     try:
         tags = _generator_tags()
     except Exception as e:
@@ -630,22 +749,25 @@ def api_status():
     ranking = reranker_ready()
 
     from runtime import runtime_report
+    embedding = cloud_ai.role("embedding") if cloud_ai.ENABLED else {"model": EMBED_MODEL_BASE}
+    ranking_role = cloud_ai.role("rerank") if cloud_ai.ENABLED else {"model": RERANKER_MODEL}
     return {
+        "cloud": cloud_ai.ENABLED,
         # Legacy clients use "ollama" for catalogue access, even with LM Studio.
         "ollama": catalogue_ok, "gen_model": configured,
-        "generator_provider_id": GEN_PROVIDER_ID,
+        "generator_provider_id": "cloud" if cloud_ai.ENABLED else GEN_PROVIDER_ID,
         "generator_configured": configured,
         "generator_connection_verified": False,
-        "generator_provider": GEN_PROVIDER,
+        "generator_provider": generator_label(),
         "embeddings": embed_ok, "index": index_ok,
         "papers": paper_count, "chunks": chunk_count,
         "ingest": _public_ingest_state(),
-        "gen_model_name": resolved_model or "(no model installed)",
-        "embed_model_name": EMBED_MODEL_BASE,
+        "gen_model_name": resolved_model or ("(no model chosen)" if cloud_ai.ENABLED else "(no model installed)"),
+        "embed_model_name": embedding["model"],
         "embed_dim": EMBED_DIM,
-        "embedding_provider": EMBED_PROVIDER,
-        "reranker_model_name": RERANKER_MODEL,
-        "reranker_provider": RERANK_PROVIDER,
+        "embedding_provider": cloud_ai.provider_label("embedding") if cloud_ai.ENABLED else EMBED_PROVIDER,
+        "reranker_model_name": ranking_role["model"],
+        "reranker_provider": cloud_ai.provider_label("rerank") if cloud_ai.ENABLED else RERANK_PROVIDER,
         "reranker_ready": ranking,
         "embedding_migration": _embedding_migration_status(),
         "features": retrieval_features(runtime_report()["features"], ranking),
@@ -685,15 +807,14 @@ def api_search(body: SearchBody):
     if not query:
         raise HTTPException(400, "empty query")
 
-    tok, emb, rnk = _get_models()
-    if emb is None:
-        raise HTTPException(503, "embedding model not loaded")
-
+    rnk = _get_models()[2]
     warnings = []
     try:
-        qvec = _embed_query(tok, emb, query)
+        qvec = _query_vector(query, warnings)
         results = _search(query, qvec, rnk, top_k=body.top_k,
                           selected_paper_ids=body.selected_paper_ids, on_rerank_error=warnings.append)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(500, str(e))
 
@@ -784,10 +905,9 @@ def _stream_tokens(query, chunks, agent_id=DEFAULT_AGENT, web_results=None,
         },
     }
     _apply_thinking_off(payload, gen_model)
-    url = f"{base_url}/api/chat"
 
     def _raw_tokens():
-        with requests.post(url, json=payload, stream=True, timeout=300) as resp:
+        with cloud_ai.post_chat(base_url, payload, stream=True, timeout=300, role="chat") as resp:
             resp.raise_for_status()
             for raw in resp.iter_lines():
                 if not raw:
@@ -828,6 +948,14 @@ def api_query(body: QueryBody):
     session_id = body.session_id
     base_url = body.base_url or OLLAMA_BASE_URL
     gen_model = body.gen_model or resolve_gen_model()
+    if cloud_ai.ENABLED:
+        # The key goes only to the saved provider, and a model remembered by the
+        # browser from another provider falls back to the chosen one.
+        base_url, available = "", cloud_ai.chat_models()
+        gen_model = body.gen_model if body.gen_model in available else next(iter(available), "")
+        if not gen_model:
+            raise HTTPException(503, "No AI model is set up. Add an AI provider in Settings. "
+                                     "Your library and notes remain available.")
     if not gen_model:
         raise HTTPException(503, f"{GEN_PROVIDER} is unavailable or has no chat model. Your library and notes remain available.")
     agent = get_agent(agent_id)
@@ -855,16 +983,16 @@ def api_query(body: QueryBody):
     warnings = []
     if not project or selected_paper_ids:
         tok, emb, rnk = _get_models()
-        if emb is None:
-            raise HTTPException(503, "embedding model not loaded")
         try:
-            qvec = _embed_query(tok, emb, query)
+            qvec = _query_vector(query, warnings)
             with ThreadPoolExecutor(max_workers=2) as pool:
                 local_fut = pool.submit(_search, query, qvec, rnk, top_k, selected_paper_ids,
                                         on_rerank_error=warnings.append)
                 web_fut = None if body.library_only or project else pool.submit(_web_search, query, top_k)
                 chunks = local_fut.result()
                 web_results = web_fut.result() if web_fut else []
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(500, str(e))
         if project and any(c.get("paper_id") not in selected_paper_ids for c in chunks):
@@ -1069,7 +1197,7 @@ def api_paper_summarize(id: str = Query(""), force: bool = Query(False)):
         row = conn.execute('SELECT title FROM papers WHERE paper_id=?', (paper_id,)).fetchone()
         title = row[0] if row else paper_id
     except requests.RequestException as e:
-        raise HTTPException(503, f"Model request failed: {e}")
+        raise HTTPException(503, str(e) if cloud_ai.ENABLED else f"Model request failed: {e}")
     except Exception as e:
         raise HTTPException(500, str(e))
     finally:
@@ -1078,7 +1206,7 @@ def api_paper_summarize(id: str = Query(""), force: bool = Query(False)):
         raise HTTPException(
             422,
             "Could not generate a summary — the paper text may be too sparse or garbled, "
-            f"or {GEN_PROVIDER} has no available chat model.",
+            f"or {generator_label()} has no available chat model.",
         )
     return {"paper_id": paper_id, "title": title, "summary": summary}
 
@@ -1116,7 +1244,7 @@ def _run_summary_build(force: bool = False) -> None:
 
         if not resolve_gen_model():
             conn.close()
-            _summary_state.update({"running": False, "message": f"{GEN_PROVIDER} has no available chat model."})
+            _summary_state.update({"running": False, "message": f"{generator_label()} has no available chat model."})
             return
 
         _summary_state.update({"running": True, "total": len(ids), "done": 0,
@@ -1934,10 +2062,10 @@ def _trigger_ingest_once(force: bool = False) -> None:
         # build_index creates it from scratch).
         existing_ids = _existing_paper_ids()
         pdf_files = _list_pdf_files()
-        new_ids = {_pdf_slug(p.stem) for p in pdf_files} - existing_ids
+        new_ids = {_pdf_slug(p.stem) for p in pdf_files} - existing_ids - _unreadable_ids()
 
         if not new_ids and not force:
-            _ingest_state.update({"running": False, "message": f"Up to date ({len(pdf_files)} PDFs)"})
+            _ingest_state.update({"running": False, "message": _library_message(len(pdf_files))})
             return
 
         _ingest_state.update({"running": True, "new_count": len(new_ids), "last_returncode": None,
@@ -1961,9 +2089,9 @@ def _trigger_ingest_once(force: bool = False) -> None:
                                   "message": f"build_index failed (exit {r2.returncode}): {_tail(r2.stdout, r2.stderr)}"})
             return
         _ingest_state.update({"running": False, "last_returncode": 0,
-                              "message": f"Indexed {len(new_ids)} paper(s) ✓"})
+                              "message": _indexed_message(new_ids)})
         # Generate summaries for the newly indexed papers in the background.
-        _summary_executor.submit(_run_summary_build)
+        _queue_automatic_summaries()
     except Exception as e:
         _ingest_state.update({"running": False, "last_returncode": -1, "message": f"Trigger error: {e}"})
     finally:
@@ -2025,7 +2153,7 @@ def _run_reprocess() -> None:
                                  "found": found, "repaired": repaired, "message": msg})
         # Repaired papers were re-indexed with empty summaries — regenerate them.
         if repaired:
-            _summary_executor.submit(_run_summary_build)
+            _queue_automatic_summaries()
     except Exception as e:
         _reprocess_state.update({"running": False, "message": f"Reprocess error: {e}"})
 
@@ -2038,6 +2166,9 @@ def api_reprocess_status():
 @router.post("/reprocess-garbled")
 def api_reprocess_garbled():
     """Find papers indexed with garbled (broken-font) text and rebuild them with OCR."""
+    if cloud_ai.ENABLED:
+        raise HTTPException(503, "Text recognition for scanned PDFs is not available in the hosted WebUI. "
+                                 "Upload a version with selectable text.")
     if _reprocess_state.get("running"):
         raise HTTPException(409, "Reprocess already running; wait for it to finish")
     if _ingest_state.get("running"):
@@ -2107,10 +2238,7 @@ def api_memory_search(body: MemSearch):
     query = (body.query or "").strip()
     if not query:
         raise HTTPException(400, "missing query")
-    tok, emb, _ = _get_models()
-    if emb is None:
-        raise HTTPException(503, "embedding model not loaded")
-    qvec = _embed_query(tok, emb, query)
+    qvec = _query_vector(query, [])
     return _mem.search_memories(qvec, query, top_k=10)
 
 

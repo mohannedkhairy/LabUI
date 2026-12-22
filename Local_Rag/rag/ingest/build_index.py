@@ -22,6 +22,7 @@ from config import (
 )
 from ingest.chunk import chunk_paper
 from retrieval.embed import load_embed_model, embed_texts
+from cloud_ai import ENABLED as CLOUD
 import re
 from retrieval.graph import (
     init_graph_db,
@@ -86,6 +87,29 @@ CREATE VIRTUAL TABLE IF NOT EXISTS chunks_vec USING vec0(
 """
 
 
+def embed_missing(conn, embed_model, progress=None) -> int:
+    """Embed every stored passage that has no vector yet, saving after each batch.
+
+    A run that stops, for example when a provider's credit ends, continues from
+    the last saved batch. Keyword search covers the remaining passages.
+    """
+    from retrieval.index_identity import prepare_cloud_vectors
+    prepare_cloud_vectors(conn)
+    indexed = {row[0] for row in conn.execute("SELECT chunk_id FROM chunks_vec")}
+    rows = [row for row in conn.execute(
+        "SELECT c.chunk_id, p.title, c.section_name, c.text FROM chunks c JOIN papers p USING(paper_id)"
+        " ORDER BY c.paper_id, c.position") if row[0] not in indexed]
+    for start in range(0, len(rows), EMBED_BATCH_SIZE):
+        batch = rows[start:start + EMBED_BATCH_SIZE]
+        vectors = embed_texts(None, embed_model, [f"[{title} — {name}]\n{text}" for _, title, name, text in batch])
+        for row, vector in zip(batch, vectors):
+            _insert_vec(conn, row[0], vector)
+        conn.commit()
+        if progress:
+            progress(start + len(batch), len(rows))
+    return len(rows)
+
+
 def _init_db(conn: sqlite3.Connection) -> None:
     # WAL lets the web process read (search/chat) while an index build writes;
     # the default rollback journal makes readers hit "database is locked".
@@ -95,8 +119,9 @@ def _init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(DDL)
     # sqlite-vec virtual table — must be loaded first
     conn.executescript(VEC_DDL)
-    from retrieval.index_identity import ensure_compatible
-    ensure_compatible(conn)
+    if not CLOUD:
+        from retrieval.index_identity import ensure_compatible
+        ensure_compatible(conn)
     # Idempotent migration: add columns the app's queries expect (search/query
     # SELECT p.doi). Older indexes built before these columns existed get them
     # here so a re-index isn't required.
@@ -192,10 +217,9 @@ def run(limit: int | None = None) -> None:
 
     _init_db(conn)
 
-    # Load SPECTER2
-    log.info("Loading SPECTER2 + proximity adapter on MPS…")
+    log.info("Loading the configured embedding model…")
     tokenizer, embed_model = load_embed_model()
-    log.info("Model loaded.")
+    log.info("Embedding model ready." if embed_model else "No embedding model is set up; indexing for keyword search.")
 
     init_graph_db()
     graph_conn = _open_graph_db()
@@ -254,6 +278,13 @@ def run(limit: int | None = None) -> None:
         if not new_chunks:
             continue
 
+        if CLOUD:
+            # Text first: papers are searchable even if the provider fails below.
+            for chunk in new_chunks:
+                _insert_chunk(conn, chunk)
+            conn.commit()
+            continue
+
         # Embed in batches
         for i in range(0, len(new_chunks), EMBED_BATCH_SIZE):
             batch = new_chunks[i : i + EMBED_BATCH_SIZE]
@@ -272,6 +303,16 @@ def run(limit: int | None = None) -> None:
     log.info("Rebuilding FTS5 index…")
     conn.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('rebuild')")
     conn.commit()
+
+    embedding_error = None
+    if CLOUD:
+        # Read the choice again: it may have changed while the papers were stored.
+        embed_model = load_embed_model()[1]
+    if CLOUD and embed_model is not None:
+        try:
+            embed_missing(conn, embed_model, lambda done, total: log.info("Embedded %d/%d passages", done, total))
+        except RuntimeError as exc:
+            embedding_error = exc  # Finish the rest of the index, then report it.
 
     total_papers = conn.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
     total_chunks = conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
@@ -296,6 +337,9 @@ def run(limit: int | None = None) -> None:
         sync_rag_papers(force=True)
     except Exception as exc:
         log.warning("Citation catalog sync skipped: %s", exc)
+    if embedding_error:
+        print(f"Papers were added for keyword search. {embedding_error}", file=sys.stderr)
+        sys.exit(3)
 
 
 if __name__ == "__main__":
