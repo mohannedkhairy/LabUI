@@ -1,165 +1,97 @@
 {% extends "base.html" %}
-{% block title %}Chat with Papers{% endblock %}
-{% block heading %}Research Lab — Chat with Papers{% endblock %}
+{% block title %}Chat with papers{% endblock %}
+{% block heading %}Chat with papers{% endblock %}
+{% block main_class %}fit{% endblock %}
 {% block header_actions %}
-  <button onclick="newChat()"
-          class="bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2">
-    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
-    New chat
-  </button>
+  <button type="button" onclick="exportChat()" id="export-chat" class="toolbar-btn" hidden>Export</button>
+  <button type="button" onclick="newChat()" class="toolbar-btn btn-signal">{{ module_icon('Add', 14) }}New chat</button>
 {% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="{{ asset('project-assistant.css') }}">
-<style>
-  .chat-panels { min-width: 0; }
-  .chat-panels > * { min-width: 0; min-height: 0; }
-  .chat-controls { flex-wrap: wrap; }
-  .chat-controls select { max-width: 100%; min-width: 0; }
-  .chat-mobile-nav { display: none; }
-  #prompt { min-width: 0; }
-  #choose-project { max-width: 100%; overflow-wrap: anywhere; }
-  #project-bar[hidden], #send-btn.project-review svg { display: none; }
-  #send-btn.project-review::after { content: "Review"; }
-  #chat-main:has(#clear-project:not([hidden])) #example-queries { display: none; }
-  @media (max-width: 1023px) {
-    .chat-mobile-nav { display: flex; gap: 8px; margin-bottom: 12px; }
-    .chat-mobile-nav button { flex: 1; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
-    .chat-mobile-nav button[aria-pressed="true"] { background: var(--signal-wash); color: var(--signal-ink); border-color: var(--signal); }
-    #chat-panels { display: block; height: calc(100dvh - 16rem); min-height: 320px; }
-    #chat-panels > * { display: none; height: 100%; width: 100%; }
-    .chat-panels[data-mobile-view="chat"] #chat-main,
-    .chat-panels[data-mobile-view="sessions"] #chat-sessions,
-    .chat-panels[data-mobile-view="sources"] #chat-sources { display: flex; }
-    .chat-controls { padding: 12px; gap: 8px; }
-    .chat-controls select { font-size: 16px; flex: 1 1 135px; }
-    #messages { padding: 16px; }
-    #empty-state { padding-top: 24px; padding-bottom: 24px; }
-    #prompt { font-size: 16px; }
-    #send-btn { min-width: 44px; min-height: 44px; }
-  }
-</style>
+<link rel="stylesheet" href="{{ asset('chat.css') }}">
 {% endblock %}
 
 {% block content %}
-<div class="chat-mobile-nav" role="group" aria-label="Chat panels">
+<div class="chat-mobile-nav seg" role="group" aria-label="Chat panels">
   <button type="button" data-chat-panel="chat" aria-controls="chat-main" aria-pressed="true" onclick="setChatPanel('chat')">Chat</button>
-  <button type="button" data-chat-panel="sessions" aria-controls="chat-sessions" aria-pressed="false" onclick="setChatPanel('sessions')">Sessions</button>
+  <button type="button" data-chat-panel="sessions" aria-controls="chat-sessions" aria-pressed="false" onclick="setChatPanel('sessions')">History</button>
   <button type="button" data-chat-panel="sources" aria-controls="chat-sources" aria-pressed="false" onclick="setChatPanel('sources')">Sources</button>
 </div>
-<div id="chat-panels" data-mobile-view="chat" class="chat-panels grid grid-cols-12 gap-5 h-[calc(100vh-13rem)]">
+<div id="chat-panels" data-mobile-view="chat" class="chat-panels">
 
-  <!-- ── Session sidebar ────────────────────────────────────── -->
-  <aside id="chat-sessions" class="col-span-3 bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark overflow-hidden flex flex-col">
-    <div class="px-4 py-3 border-b border-ink-200 dark:border-ink-800 flex items-center justify-between">
-      <h3 class="font-semibold text-sm">Sessions</h3>
-      <span id="session-count" class="text-[11px] text-ink-400 font-mono">—</span>
-    </div>
-    <div id="session-list" class="flex-1 overflow-y-auto scroll-thin p-2 space-y-1 text-sm">
-      <div class="text-ink-400 text-center py-8 text-xs">Loading…</div>
-    </div>
+  <aside id="chat-sessions" class="panel" aria-label="Earlier chats">
+    <div class="chat-panel-head"><h2>History</h2><span id="session-count" class="chat-count"></span></div>
+    <input type="search" id="session-filter" class="field chat-filter" placeholder="Find a chat" aria-label="Find a chat" oninput="filterSessions()">
+    <div id="session-list" class="chat-scroll scroll-thin"></div>
   </aside>
 
-  <!-- ── Chat area ──────────────────────────────────────────── -->
-  <section id="chat-main" class="col-span-6 bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark flex flex-col overflow-hidden">
-    <!-- Agent header -->
-    <div class="chat-controls px-5 py-3 border-b border-ink-200 dark:border-ink-800 flex items-center gap-3">
-      <select id="agent-select"
-              class="bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
-        <option value="">Loading agents…</option>
-      </select>
-      <select id="manuscript-select"
-              class="bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
-        <option value="">Link papers to…</option>
-      </select>
-      <select id="section-select" style="display:none"
-              title="Which manuscript section — loads that section's measured targets from the writing standard"
-              class="bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
-        <option value="">Any section</option>
-      </select>
-      <div class="flex-1"></div>
-      <select id="topk-select" title="How many passages + web results to retrieve"
-              class="bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-400">
-        <option value="5">5 results</option>
-        <option value="10" selected>10 results</option>
-        <option value="15">15 results</option>
-        <option value="20">20 results</option>
-        <option value="30">30 results</option>
-      </select>
-      <span id="cite-status" class="text-[11px] text-ink-400"></span>
-    </div>
+  <section id="chat-main" class="panel" aria-label="Conversation">
+    <div id="messages" class="chat-scroll scroll-thin" aria-live="polite"></div>
+    <button type="button" id="jump-latest" class="toolbar-btn" onclick="scrollMessages(true)" hidden>↓ Latest</button>
 
-    <div class="flex flex-wrap items-center gap-2 px-5 py-2 text-xs" id="project-bar">
-      <button type="button" id="choose-project" class="rounded-lg border px-3 py-1.5" onclick="configureProject()">Project assistant</button>
-      <span id="project-status"></span>
-      <button type="button" id="clear-project" class="underline" hidden onclick="setProject(null)">Clear project</button>
-    </div>
-    <!-- Messages -->
-    <div id="messages" class="flex-1 overflow-y-auto scroll-thin px-6 py-5 space-y-5">
-      <div id="empty-state" class="text-center text-ink-400 dark:text-ink-500 py-16">
-        <svg class="w-12 h-12 mx-auto mb-3 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/>
-        </svg>
-        <div class="text-sm" id="chat-intro">Ask anything about your <span class="paper-count"></span>indexed papers.</div>
-        <div class="text-xs mt-1" id="chat-hint">Answers are grounded in retrieved passages and cite paper IDs.</div>
-        <div id="example-queries" class="mt-6 flex flex-wrap gap-2 justify-center max-w-xl mx-auto"></div>
+    <form class="chat-composer" onsubmit="event.preventDefault(); sendQuery()">
+      <div id="project-bar">
+        <button type="button" id="choose-project" class="toolbar-btn" onclick="configureProject()">Project assistant</button>
+        <span id="project-status"></span>
+        <button type="button" id="clear-project" class="text-link" hidden onclick="setProject(null)">Clear project</button>
       </div>
-    </div>
-
-    <!-- Composer -->
-    <div class="border-t border-ink-200 dark:border-ink-800 p-3">
-      <div class="flex items-end gap-2 bg-ink-50 dark:bg-ink-800 rounded-xl px-3 py-2 focus-within:ring-2 focus-within:ring-brand-400">
-        <textarea id="prompt" rows="1" placeholder="Ask the literature… (Enter to send, Shift+Enter for newline)"
-                  oninput="autoResize(this)" onkeydown="handleKey(event)"
-                  class="flex-1 bg-transparent resize-none outline-none text-sm leading-relaxed max-h-40 py-1"></textarea>
-        <button id="send-btn" onclick="sendQuery()"
-                class="bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed text-white p-2 rounded-lg transition">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
-        </button>
+      <div id="graph-scope" hidden><span id="graph-scope-label"></span> <button type="button" onclick="clearGraphScope()" class="text-link">Use the whole library</button></div>
+      <div class="chat-input">
+        <textarea id="prompt" rows="1" placeholder="Ask your papers a question…" aria-label="Question" enterkeyhint="send"
+                  oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
+        <button type="submit" id="send-btn" class="btn-signal" aria-label="Send question"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+        <button type="button" id="stop-btn" onclick="stopAnswer()" aria-label="Stop answering" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg></button>
       </div>
-      <div class="text-[10px] text-ink-400 mt-1.5 px-2">
-        Model: <span class="font-mono" data-gen-label>Auto-selected</span>
-        <span class="text-ink-300 ml-1">(change in menu)</span>
+      <div class="chat-controls">
+        <select id="agent-select" class="field" aria-label="Kind of answer" title="Kind of answer"><option value="">Loading…</option></select>
+        <select id="section-select" class="field" style="display:none" aria-label="Manuscript section" title="The manuscript section this is for. It sets the writing targets."><option value="">Any section</option></select>
+        <details class="chat-options" id="chat-options">
+          <summary class="toolbar-btn">Options<span id="options-note"></span></summary>
+          <div class="chat-options-body">
+            <label class="chat-toggle"><input type="checkbox" id="opt-history" checked><span>Remember this chat<small>Follow-up questions can refer to earlier answers.</small></span></label>
+            <label class="chat-toggle"><input type="checkbox" id="opt-web" checked><span>Search the web too<small>Off means that only your library is used.</small></span></label>
+            <label class="form-field"><span>Passages to read</span>
+              <select id="topk-select" class="field"><option value="5">5, fastest</option><option value="10" selected>10</option><option value="15">15</option><option value="20">20</option><option value="30">30, most thorough</option></select></label>
+            <label class="form-field"><span>Link sources to a manuscript</span>
+              <select id="manuscript-select" class="field"><option value="">None</option></select></label>
+          </div>
+        </details>
+        <span class="chat-model" title="Change the model in the sidebar">Model: <span data-gen-label>chosen automatically</span></span>
       </div>
-    </div>
+    </form>
   </section>
 
-  <!-- ── Sources panel ──────────────────────────────────────── -->
-  <aside id="chat-sources" class="col-span-3 bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark overflow-hidden flex flex-col">
-    <div class="border-b border-ink-200 dark:border-ink-800">
-      <h3 class="px-4 pt-3 pb-1 font-semibold text-sm">Sources</h3>
-      <div id="graph-scope" class="px-4 py-2 text-xs" hidden><span id="graph-scope-label"></span> <button type="button" onclick="clearGraphScope()" class="underline">Clear scope</button></div>
-      <div class="flex gap-0 px-2">
-        <button onclick="showSourceTab('papers')" id="tab-papers"
-                class="px-3 py-2 text-xs font-medium border-b-2 transition border-brand-500 text-brand-700 dark:text-brand-300">
-          Papers <span id="papers-count" class="text-[10px] text-ink-400 ml-0.5">—</span>
-        </button>
-        <button onclick="showSourceTab('web')" id="tab-web"
-                class="px-3 py-2 text-xs font-medium border-b-2 transition border-transparent text-ink-500 dark:text-ink-400">
-          Web <span id="web-count" class="text-[10px] text-ink-400 ml-0.5">—</span>
-        </button>
-      </div>
+  <aside id="chat-sources" class="panel" aria-label="Sources of the answer">
+    <div class="chat-panel-head"><h2>Sources</h2><span id="cite-status" role="status"></span></div>
+    <div class="seg chat-tabs" role="group" aria-label="Kind of source">
+      <button type="button" onclick="showSourceTab('papers')" id="tab-papers" class="on" aria-pressed="true">Papers <span id="papers-count"></span></button>
+      <button type="button" onclick="showSourceTab('web')" id="tab-web" aria-pressed="false">Web <span id="web-count"></span></button>
     </div>
-    <div id="sources-list" class="flex-1 overflow-y-auto scroll-thin p-3 space-y-2 text-sm">
-      <div class="text-ink-400 text-center py-8 text-xs">Sources will appear here when you ask a question.</div>
-    </div>
-    <div id="web-list" class="flex-1 overflow-y-auto scroll-thin p-3 space-y-2 text-sm" style="display:none">
-      <div class="text-ink-400 text-center py-8 text-xs">Web results will appear here.</div>
-    </div>
+    <div id="sources-list" class="chat-scroll scroll-thin"></div>
+    <div id="web-list" class="chat-scroll scroll-thin" hidden></div>
   </aside>
 </div>
-
 {% endblock %}
 
 {% block scripts %}
 {% include "_markdown.html" %}
+{% include "_paper_sheet.html" %}
 <script>
+const { el, toast, plural } = labui;
+const byId = id => document.getElementById(id);
+const failed = message => toast(message, { kind: 'error' });
+
 // ── State ─────────────────────────────────────────────────────
 let currentSessionId = null;
 let currentAgent = 'chat';
 let currentManuscriptId = '';
 let isStreaming = false;
-let lastChunks = [];
+let answering = null;            // AbortController of the answer being written
+let sessions = [];
+let transcript = [];             // {role, content} as shown, for export
+let lastQuestion = null;         // {text, stored}: what Retry and Edit act on
+let editing = false;
 let graphPaperScope = null;
 let graphScopeFailed = false;
 
@@ -167,33 +99,31 @@ let project = null;
 let lastProjectAnswer = "";
 let initializing = true;
 let loadingSession = false;
+
 function setProject(choice) {
   project = choice;
-  const choose = document.getElementById("choose-project");
-  document.getElementById("project-bar").hidden = !!graphPaperScope || graphScopeFailed;
+  const choose = byId("choose-project");
+  byId("project-bar").hidden = !!graphPaperScope || graphScopeFailed || (!project && !!currentSessionId);
   choose.disabled = isStreaming || (!!currentSessionId && !project);
   choose.textContent = project ? "Project assistant · " + (project.title || project.key) : "Project assistant";
-  document.getElementById("clear-project").hidden = !project || !!currentSessionId || isStreaming;
-  document.getElementById("project-status").textContent = project ? "Project only · review before sending" :
-    currentSessionId ? "Start a new chat to choose a project." : "";
-  const selector = document.getElementById("manuscript-select");
+  byId("clear-project").hidden = !project || !!currentSessionId || isStreaming;
+  byId("project-status").textContent = project ? "Uses this project only. You review what is sent." : "";
+  const selector = byId("manuscript-select");
   selector.disabled = !!project;
   selector.value = currentManuscriptId = choice?.manuscript || "";
-  const send = document.getElementById("send-btn");
+  byId("chat-options").hidden = !!project;
+  const send = byId("send-btn");
   send.classList.toggle("project-review", !!project);
   send.setAttribute("aria-label", project ? "Review project question" : "Send question");
-  document.getElementById("prompt").placeholder = project ? "Ask a question about this project…" : "Ask the literature… (Enter to send, Shift+Enter for newline)";
-  const intro = document.getElementById("chat-intro");
-  const hint = document.getElementById("chat-hint");
-  if (intro) intro.textContent = project ? (project.title || "Project assistant") : "Ask anything about your " + paperCountPrefix() + "indexed papers.";
-  if (hint) hint.textContent = project ? "Ask about your hypothesis, results or draft. Web search and global memory are off." : "Answers are grounded in retrieved passages and cite paper IDs.";
+  byId("prompt").placeholder = project ? "Ask about this project…" : "Ask your papers a question…";
+  introduce();
 }
 async function projectDialog(question, model) {
   try {
     const {openProject} = await import("/static/project-assistant.js");
     return await openProject({current:project,locked:!!currentSessionId,question,
       model:generationLabel(model || "the default model"), answer:lastProjectAnswer});
-  } catch (e) { toast("Could not open the project assistant. " + e.message); return null; }
+  } catch (e) { labui.toast("Could not open the project assistant. " + e.message, {kind:"error"}); return null; }
 }
 async function configureProject() {
   if (initializing || loadingSession || isStreaming || graphPaperScope || graphScopeFailed) return;
@@ -201,17 +131,18 @@ async function configureProject() {
   if (!result) return;
   setProject(result);
   const prompt = document.getElementById("prompt");
-  if (result.starter && (!prompt.value.trim() || confirm("Replace the unsent question?"))) {
+  if (result.starter && (!prompt.value.trim() || await labui.ask("The suggested question replaces what you have typed.", {title:"Replace the unsent question?", confirm:"Replace"}))) {
     prompt.value = result.starter;
     autoResize(prompt);
   }
   prompt.focus();
 }
 
+
 function clearGraphScope() {
   graphPaperScope = null;
   graphScopeFailed = false;
-  document.getElementById("project-bar").hidden = false;
+  byId("project-bar").hidden = !project && !!currentSessionId;
   document.getElementById('graph-scope').hidden = true;
 }
 
@@ -237,37 +168,57 @@ async function loadGraphScope(params) {
 
 function setChatPanel(panel) {
   if (!['chat', 'sessions', 'sources'].includes(panel)) return;
-  document.getElementById('chat-panels').dataset.mobileView = panel;
+  byId('chat-panels').dataset.mobileView = panel;
   document.querySelectorAll('[data-chat-panel]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.chatPanel === panel));
   });
 }
 
-// ── Indexed paper count (live, from /api/rag/status) ──────────
+// ── Start page of a new chat ──────────────────────────────────
 let paperCount = null;
-function paperCountPrefix() {
-  return (paperCount && paperCount > 0) ? (paperCount.toLocaleString() + ' ') : '';
+function introduce() {
+  const title = byId('chat-intro'), hint = byId('chat-hint');
+  if (!title) return;
+  title.textContent = project ? project.title || 'Project assistant' : paperCount === 0 ? 'Your library is empty' : 'What do you want to know?';
+  hint.textContent = project ? 'Ask about your hypothesis, results or draft. Web search and shared memory are off.' :
+    paperCount === 0 ? 'Add PDFs first. Answers are then written from your own papers and cite them.' :
+    `Answers come from ${paperCount ? 'your ' + plural(paperCount, 'paper') : 'your papers'} and show where each claim was found.`;
 }
-function applyPaperCount() {
-  document.querySelectorAll('.paper-count').forEach(el => { el.textContent = paperCountPrefix(); });
+function showStart() {
+  byId('messages').replaceChildren(el('div', { id: 'empty-state', className: 'chat-empty' },
+    el('h2', { id: 'chat-intro' }), el('p', { id: 'chat-hint' }), el('div', { id: 'example-queries' })));
+  byId('sources-list').replaceChildren(hintText('The papers behind an answer are listed here.'));
+  byId('web-list').replaceChildren(hintText('Web pages behind an answer are listed here.'));
+  byId('papers-count').textContent = byId('web-count').textContent = '';
+  setCiteStatus('');
+  showSourceTab('papers');
+  introduce();
+  renderExamples();
 }
+const hintText = text => el('p', { className: 'chat-hint', textContent: text });
 async function loadPaperCount() {
-  try {
-    const r = await fetch('/api/rag/status');
-    const s = await r.json();
-    paperCount = s.papers || 0;
-  } catch (e) { paperCount = null; }
-  applyPaperCount();
+  try { paperCount = (await labui.api('/api/rag/status')).papers || 0; } catch { paperCount = null; }
+  introduce();
+}
+async function renderExamples() {
+  const wrap = byId('example-queries');
+  let papers = [];
+  try { papers = (await labui.api('/api/rag/papers/sample?n=3')).papers || []; } catch { return; }
+  if (!wrap.isConnected || !papers.length) return;
+  const short = p => { const t = (p.title || p.paper_id).trim(); return t.length > 90 ? t.slice(0, 88) + '…' : t; };
+  const questions = [`What are the key findings of “${short(papers[0])}”?`];
+  if (papers[1]) questions.push(`Which methods and conditions were used in “${short(papers[1])}”?`);
+  questions.push('Where do my papers disagree with each other?');
+  wrap.replaceChildren(...questions.map(q => el('button', { type: 'button', textContent: q, onclick: () => ask(q) })));
 }
 
-// ── Init ──────────────────────────────────────────────────────
+// ── Start ─────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
-  await loadAgents();
-  await loadSessions();
-  loadManuscripts();
+  restoreOptions();
+  showStart();
+  await Promise.all([loadAgents(), loadSessions(), loadManuscripts()]);
   loadPaperCount();
-  renderExamples();
-  // Seed query via ?q=… (used by the graph "Ask LLM" action)
+  // Other pages link here with a question (?q=), a paper, a graph node or a project.
   const params = new URLSearchParams(location.search);
   const session = params.get('session');
   if (session) { await loadSession(session); initializing = false; return; }
@@ -275,15 +226,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   setProject(!graphPaperScope && !graphScopeFailed && params.get("project") ? {key:params.get("project")} : null);
   initializing = false;
   const seed = params.get('q');
+  const prompt = byId('prompt');
   if (seed) {
-    document.getElementById('prompt').value = seed;
-    autoResize(document.getElementById('prompt'));
-    // Defer one tick so the empty state element is in the DOM.
-    if (!graphScopeFailed && !params.has("project")) setTimeout(() => sendQuery(), 30);
+    prompt.value = seed;
+    autoResize(prompt);
+    if (!graphScopeFailed && !params.has("project")) sendQuery();
   }
+  if (matchMedia('(min-width: 1024px)').matches) prompt.focus();
 });
 
-// ── Agents ────────────────────────────────────────────────────
+// ── Kind of answer ────────────────────────────────────────────
 async function loadAgents() {
   try {
     const r = await fetch('/api/rag/agents');
@@ -292,7 +244,7 @@ async function loadAgents() {
     sel.innerHTML = '';
     for (const [id, cfg] of Object.entries(agents)) {
       const o = document.createElement('option');
-      o.value = id; o.textContent = (cfg.icon || '') + ' ' + (cfg.name || id);
+      o.value = id; o.textContent = cfg.name || id;
       if (id === 'chat') o.selected = true;
       sel.appendChild(o);
     }
@@ -301,11 +253,11 @@ async function loadAgents() {
       currentAgent = requested;
       sel.value = requested;
     }
-    sel.onchange = () => { currentAgent = sel.value; syncSectionSelect(agents); };
+    sel.onchange = () => { currentAgent = sel.value; sel.title = agents[currentAgent]?.description || 'Kind of answer'; syncSectionSelect(agents); };
     await loadSections();
     syncSectionSelect(agents);
   } catch (e) {
-    document.getElementById('agent-select').innerHTML = '<option>chat</option>';
+    document.getElementById('agent-select').innerHTML = '<option value="chat">Chat</option>';
   }
 }
 
@@ -335,181 +287,203 @@ function syncSectionSelect(agents) {
   sel.style.display = skillBacked ? '' : 'none';
 }
 
-// ── Manuscripts ───────────────────────────────────────────────
+// ── Options, remembered in this browser ───────────────────────
+function restoreOptions() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('labui-chat-options')) || {}; } catch {}
+  const history = byId('opt-history'), web = byId('opt-web'), count = byId('topk-select');
+  if (saved.history === false) history.checked = false;
+  if (saved.web === false) web.checked = false;
+  if ([...count.options].some(o => o.value === saved.count)) count.value = saved.count;
+  const note = () => {
+    const parts = [web.checked ? '' : 'library only', history.checked ? '' : 'no follow-ups', byId('manuscript-select').value ? 'linked' : ''];
+    byId('options-note').textContent = parts.filter(Boolean).join(', ');
+  };
+  byId('chat-options').addEventListener('change', () => {
+    note();
+    try { localStorage.setItem('labui-chat-options', JSON.stringify({ history: history.checked, web: web.checked, count: count.value })); } catch {}
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('#chat-options')) byId('chat-options').open = false; });
+  byId('chat-options').addEventListener('keydown', e => { if (e.key === 'Escape') { byId('chat-options').open = false; e.stopPropagation(); } });
+  note();
+}
 async function loadManuscripts() {
   try {
-    const r = await fetch('/api/manuscripts');
-    const list = await r.json();
-    const sel = document.getElementById('manuscript-select');
-    list.forEach(m => {
-      const o = document.createElement('option');
-      o.value = m.id; o.textContent = m.title.slice(0, 50);
-      sel.appendChild(o);
-    });
-    sel.onchange = () => { currentManuscriptId = sel.value; };
-  } catch (e) { /* ok */ }
+    const select = byId('manuscript-select');
+    for (const m of await labui.api('/api/manuscripts')) select.append(el('option', { value: m.id, textContent: m.title.slice(0, 60) }));
+    select.onchange = () => { currentManuscriptId = select.value; renderSources(shownSources); };
+  } catch { /* linking stays unavailable */ }
 }
 
-// ── Sessions ──────────────────────────────────────────────────
+// ── History ───────────────────────────────────────────────────
 async function loadSessions() {
-  try {
-    const r = await fetch('/api/rag/sessions');
-    const sessions = await r.json();
-    const list = document.getElementById('session-list');
-    const count = document.getElementById('session-count');
-    count.textContent = sessions.length;
-    if (!sessions.length) {
-      list.innerHTML = '<div class="text-ink-400 text-center py-8 text-xs">No sessions yet</div>'; return;
+  try { sessions = await labui.api('/api/rag/sessions'); }
+  catch (e) { byId('session-list').replaceChildren(hintText('History could not be loaded. ' + e.message)); return; }
+  filterSessions();
+}
+function dayOf(value) {
+  const then = new Date(typeof value === 'number' ? value * 1000 : value);
+  if (isNaN(then)) return 'Earlier';
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(then).setHours(0, 0, 0, 0)) / 864e5);
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? 'This week' : days < 31 ? 'This month' : 'Earlier';
+}
+function filterSessions() {
+  const wanted = byId('session-filter').value.trim().toLowerCase();
+  const shown = sessions.filter(s => (s.title || '').toLowerCase().includes(wanted));
+  byId('session-count').textContent = sessions.length || '';
+  const list = byId('session-list');
+  list.replaceChildren();
+  if (!shown.length) { list.append(hintText(sessions.length ? 'No chat has that in its title.' : 'Your chats are kept here.')); return; }
+  let day = '';
+  for (const s of shown) {
+    if (dayOf(s.updated_at) !== day) { day = dayOf(s.updated_at); list.append(el('div', { className: 'eyebrow session-day', textContent: day })); }
+    const open = el('button', { type: 'button', textContent: s.title || 'Untitled', title: s.title || '', onclick: () => loadSession(s.session_id) });
+    const tool = (label, sign, run) => { const b = el('button', { type: 'button', className: 'icon-btn', textContent: sign, title: label, onclick: run }); b.setAttribute('aria-label', label); return b; };
+    const row = el('div', { className: 'session-row' }, open, el('div', { className: 'session-tools' },
+      tool('Rename', '✎', () => renameSession(row, s)), tool('Delete', '✕', () => deleteSession(s))));
+    if (s.session_id === currentSessionId) { row.classList.add('current'); open.setAttribute('aria-current', 'true'); }
+    list.append(row);
+  }
+}
+function renameSession(row, session) {
+  const input = el('input', { className: 'field', value: session.title || '', maxLength: 200, ariaLabel: 'New title' });
+  let finished = false;
+  const finish = async save => {
+    if (finished) return;
+    finished = true;
+    const title = input.value.trim();
+    if (save && title && title !== session.title) {
+      try { await labui.api('/api/rag/sessions/' + encodeURIComponent(session.session_id) + '/title', { title }, 'PUT'); session.title = title; }
+      catch (e) { failed('Could not rename the chat. ' + e.message); }
     }
-    list.innerHTML = '';
-    sessions.forEach(s => {
-      const sid = s.session_id || s.id;
-      const row = document.createElement('button');
-      row.className = 'w-full text-left px-3 py-2 rounded-lg hover:bg-ink-50 dark:hover:bg-ink-800 text-xs group flex items-center justify-between gap-2';
-      if (sid === currentSessionId) row.classList.add('bg-brand-50','dark:bg-brand-950');
-      row.innerHTML = `
-        <span class="truncate flex-1">${escapeHtml(s.title || 'Untitled')}</span>
-        <span class="opacity-0 group-hover:opacity-100 text-ink-400 hover:text-red-500" onclick="event.stopPropagation(); deleteSession('${escapeJs(sid)}')" title="Delete session">✕</span>
-      `;
-      row.onclick = () => loadSession(sid);
-      list.appendChild(row);
-    });
-  } catch (e) { /* ok */ }
+    filterSessions();
+  };
+  input.onkeydown = e => { if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); };
+  input.onblur = () => finish(true);
+  row.replaceChildren(input);
+  input.select();
 }
 
 async function loadSession(id) {
   if (!id || isStreaming || loadingSession) return;
   loadingSession = true;
   try {
-    const r = await fetch('/api/rag/sessions/' + encodeURIComponent(id));
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const data = await r.json();
+    const data = await labui.api('/api/rag/sessions/' + encodeURIComponent(id));
     clearGraphScope();
     currentSessionId = id;
     setProject(data.project_key ? {key:data.project_key} : null);
     lastProjectAnswer = project ? [...(data.turns || [])].reverse().find(t=>t.role==="assistant")?.content || "" : "";
-    if (data.agent_id && [...document.getElementById('agent-select').options].some(option => option.value === data.agent_id)) {
-      currentAgent = data.agent_id;
-      const selector = document.getElementById('agent-select');
-      selector.value = currentAgent;
+    const selector = byId('agent-select');
+    if (data.agent_id && [...selector.options].some(option => option.value === data.agent_id)) {
+      currentAgent = selector.value = data.agent_id;
       selector.dispatchEvent(new Event('change'));
     }
-    lastChunks = [];
-    const msgs = document.getElementById('messages');
-    msgs.innerHTML = '';
-    document.getElementById('sources-list').innerHTML = '<div class="text-ink-400 text-center py-8 text-xs">No sources for this conversation.</div>';
-    document.getElementById('web-list').innerHTML    = '<div class="text-ink-400 text-center py-8 text-xs">No web results for this conversation.</div>';
-    document.getElementById('papers-count').textContent = '—';
-    document.getElementById('web-count').textContent    = '—';
-    document.getElementById('cite-status').textContent  = '';
-    showSourceTab('papers');
-    let lastUser = '', lastSources = null, lastWeb = null;
-    (data.turns || []).forEach(t => {
-      const el = addMessage(t.role, t.content, t.role === 'assistant');
-      if (t.role === 'user') { lastUser = t.content; return; }
-      addAnswerActions(el, lastUser || data.title || '', t.content);
-      const src = t.sources || [], web = t.web || [];
-      if (src.length || web.length) {
-        addTurnSourcesButton(el, src, web);
-        lastSources = src; lastWeb = web;
-      }
-    });
-    // Restore the most recent turn's sources/web into the side panel so they
-    // persist with the conversation (click a turn's "Sources" button for others).
-    if (lastSources || lastWeb) showTurnSources(lastSources || [], lastWeb || []);
-    loadSessions();
+    showStart();
+    byId('messages').replaceChildren();
+    transcript = [];
+    lastQuestion = null;
+    cancelEdit();
+    let latest = null;
+    for (const t of data.turns || []) {
+      const node = addMessage(t.role, t.content, t.sources);
+      if (t.role === 'user') { lastQuestion = { text: t.content, stored: true }; continue; }
+      finishAnswer(node, lastQuestion?.text || data.title || '', t.content, t.sources || [], t.web || []);
+      latest = t;
+    }
+    if (latest) showTurnSources(latest.sources || [], latest.web || []);
+    byId('export-chat').hidden = !transcript.length;
+    history.replaceState(null, '', '/research/chat?session=' + encodeURIComponent(id));
+    filterSessions();
     setChatPanel('chat');
+    scrollMessages(true);
   } catch (e) {
-    toast('Failed to load session: ' + e.message);
+    failed(e.status === 404 ? 'This chat no longer exists.' : 'The chat could not be opened. ' + e.message);
+    if (!currentSessionId) showStart();
   } finally {
     loadingSession = false;
   }
 }
 
-async function deleteSession(id) {
-  if (!confirm('Delete this session?')) return;
-  await fetch('/api/rag/sessions/' + id, { method: 'DELETE' });
-  if (id === currentSessionId) newChat();
+async function deleteSession(session) {
+  if (isStreaming && session.session_id === currentSessionId) return;
+  if (!await labui.ask(`“${session.title || 'Untitled'}” and its answers are deleted for good.`, { title: 'Delete this chat?', confirm: 'Delete', danger: true })) return;
+  try { await labui.api('/api/rag/sessions/' + encodeURIComponent(session.session_id), undefined, 'DELETE'); }
+  catch (e) { failed('The chat could not be deleted. ' + e.message); return; }
+  if (session.session_id === currentSessionId) newChat();
   loadSessions();
 }
 
 function newChat() {
   if (initializing || loadingSession || isStreaming) return;
+  currentSessionId = null;
   clearGraphScope();
   setChatPanel('chat');
-  currentSessionId = null;
   setProject(null);
   lastProjectAnswer = "";
-  lastChunks = [];
-  document.getElementById('messages').innerHTML = `
-    <div id="empty-state" class="text-center text-ink-400 dark:text-ink-500 py-16">
-      <svg class="w-12 h-12 mx-auto mb-3 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/>
-      </svg>
-      <div class="text-sm" id="chat-intro">Ask anything about your ${paperCountPrefix()}indexed papers.</div>
-      <div class="text-xs mt-1" id="chat-hint">Answers are grounded in retrieved passages and cite paper IDs.</div>
-      <div id="example-queries" class="mt-6 flex flex-wrap gap-2 justify-center max-w-xl mx-auto"></div>
-    </div>`;
-  document.getElementById('sources-list').innerHTML = '<div class="text-ink-400 text-center py-8 text-xs">Sources will appear here when you ask a question.</div>';
-  document.getElementById('web-list').innerHTML = '<div class="text-ink-400 text-center py-8 text-xs">Web results will appear here.</div>';
-  document.getElementById('papers-count').textContent = '—';
-  document.getElementById('web-count').textContent = '—';
-  showSourceTab('papers');
-  renderExamples();
+  transcript = [];
+  lastQuestion = null;
+  cancelEdit();
+  byId('export-chat').hidden = true;
+  history.replaceState(null, '', '/research/chat');
+  showStart();
+  filterSessions();
+  byId('prompt').focus();
 }
 
-function showSourceTab(tab) {
-  const papersOn = tab === 'papers';
-  document.getElementById('sources-list').style.display = papersOn ? 'block' : 'none';
-  document.getElementById('web-list').style.display    = papersOn ? 'none' : 'block';
-  const tp = document.getElementById('tab-papers');
-  const tw = document.getElementById('tab-web');
-  tp.className = 'px-3 py-2 text-xs font-medium border-b-2 transition ' +
-    (papersOn ? 'border-brand-500 text-brand-700 dark:text-brand-300' : 'border-transparent text-ink-500 dark:text-ink-400');
-  tw.className = 'px-3 py-2 text-xs font-medium border-b-2 transition ' +
-    (papersOn ? 'border-transparent text-ink-500 dark:text-ink-400' : 'border-brand-500 text-brand-700 dark:text-brand-300');
-}
-
-// ── Examples (built from the user's actual indexed papers) ────
-async function renderExamples() {
-  const wrap = document.getElementById('example-queries');
-  if (!wrap) return;
-  wrap.innerHTML = '';
-  let papers = [];
-  try {
-    const d = await fetch('/api/rag/papers/sample?n=4').then(r => r.json());
-    papers = d.papers || [];
-  } catch (e) { /* leave empty */ }
-  if (!papers.length) return;   // nothing indexed yet → no examples
-  papers.forEach(p => {
-    const title = (p.title || p.paper_id).trim();
-    const label = title.length > 64 ? title.slice(0, 61) + '…' : title;
-    const q = `Summarize the key findings of "${title}".`;
-    const b = document.createElement('button');
-    b.className = 'text-xs px-3 py-1.5 bg-ink-100 dark:bg-ink-800 hover:bg-brand-100 dark:hover:bg-brand-950 text-ink-600 dark:text-ink-300 rounded-full transition max-w-full truncate';
-    b.textContent = label;
-    b.title = q;
-    b.onclick = () => { document.getElementById('prompt').value = q; sendQuery(); };
-    wrap.appendChild(b);
-  });
+function exportChat() {
+  if (!transcript.length) return;
+  const title = sessions.find(s => s.session_id === currentSessionId)?.title || 'Chat';
+  const text = `# ${title}\n\n` + transcript.map(t => (t.role === 'user' ? `## ${t.content.replace(/\s+/g, ' ')}` : t.content)).join('\n\n') + '\n';
+  const a = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/markdown' })), download: title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 60).replace(/^-|-$/g, '') + '.md' });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 // ── Composer ──────────────────────────────────────────────────
-function autoResize(el) {
-  el.style.height = 'auto';
-  el.style.height = Math.min(el.scrollHeight, 160) + 'px';
+function autoResize(field) {
+  field.style.height = 'auto';
+  field.style.height = Math.min(field.scrollHeight, 180) + 'px';
 }
 function handleKey(e) {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuery(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendQuery(); }
+  else if (e.key === 'Escape' && editing) cancelEdit(true);
+}
+function ask(question) {
+  const prompt = byId('prompt');
+  prompt.value = question;
+  autoResize(prompt);
+  sendQuery();
+}
+function editLast() {
+  if (isStreaming || !lastQuestion) return;
+  editing = true;
+  const prompt = byId('prompt');
+  prompt.value = lastQuestion.text;
+  autoResize(prompt);
+  prompt.focus();
+  toast('Change the question and send it. It replaces the last one.', { seconds: 4 });
+}
+function cancelEdit(clear) {
+  editing = false;
+  if (clear) { byId('prompt').value = ''; autoResize(byId('prompt')); }
+}
+function stopAnswer() { answering?.abort(); }
+function setStreaming(on) {
+  isStreaming = on;
+  byId('send-btn').hidden = on;
+  byId('stop-btn').hidden = !on;
+  byId("choose-project").disabled = on || (!!currentSessionId && !project);
+  byId("clear-project").hidden = on || !project || !!currentSessionId;
 }
 
-// ── Send + stream ─────────────────────────────────────────────
-async function sendQuery() {
-  if (initializing || loadingSession || isStreaming) return;
-  const input = document.getElementById('prompt');
-  const query = input.value.trim();
+// ── Ask and stream the answer ─────────────────────────────────
+async function sendQuery(retry = false) {
+  if (initializing || loadingSession || isStreaming || graphScopeFailed) return;
+  const input = byId('prompt');
+  const query = retry ? lastQuestion.text : input.value.trim();
   if (!query) return;
-  if (graphScopeFailed) return;
+  // The server drops the last exchange only if it had stored it.
+  const replace = (retry || editing) && !project && !!lastQuestion;
 
   let reviewed;
   const model = (typeof getActiveModel === "function" ? getActiveModel() : "") || undefined;
@@ -519,20 +493,26 @@ async function sendQuery() {
     setProject(choice);
     reviewed = {key:choice.key, parts:choice.parts, revision:choice.revision, section:choice.section};
   }
-  // Clear empty state
-  const es = document.getElementById('empty-state');
-  if (es) es.remove();
+  byId('empty-state')?.remove();
+  if (replace) {
+    while (byId('messages').lastElementChild && !byId('messages').lastElementChild.classList.contains('user')) byId('messages').lastElementChild.remove();
+    byId('messages').lastElementChild?.remove();
+    transcript.splice(transcript.map(t => t.role).lastIndexOf('user'));
+  }
+  const replaceStored = replace && lastQuestion.stored && !!currentSessionId;
+  editing = false;
+  lastQuestion = { text: query, stored: false };
+  addMessage('user', query);
+  if (!retry) { input.value = ''; autoResize(input); }
+  setCiteStatus('');
+  setChatPanel('chat');
 
-  addMessage('user', query, false);
-  input.value = ''; autoResize(input);
-  document.getElementById('cite-status').textContent = '';
-
-  const assistantEl = addMessage('assistant', '', true, true);
-
-  isStreaming = true;
-  document.getElementById("choose-project").disabled = true;
-  document.getElementById("clear-project").hidden = true;
-  document.getElementById('send-btn').disabled = true;
+  const answer = addMessage('assistant', '');
+  const waiting = el('div', { className: 'streaming-dot' }, el('span', { className: 'spinner' }), el('span', { textContent: 'Searching your papers…' }));
+  answer.append(waiting);
+  scrollMessages(true);
+  answering = new AbortController();
+  setStreaming(true);
 
   const body = {
     query,
@@ -541,68 +521,77 @@ async function sendQuery() {
     session_id: currentSessionId,
     selected_paper_ids: graphPaperScope || undefined,
     library_only: !!graphPaperScope,
-    top_k: parseInt((document.getElementById('topk-select') || {}).value, 10) || 10,
+    include_history: !project && byId('opt-history').checked,
+    replace_last: replaceStored,
+    web_search: byId('opt-web').checked,
+    top_k: parseInt(byId('topk-select').value, 10) || 10,
     gen_model: model,
-    section: (document.getElementById('section-select') || {}).value || undefined,
+    section: byId('section-select').value || undefined,
   };
 
-  let collected = '';
-  let turnSources = [], turnWeb = [];
+  let collected = '', turnSources = [], turnWeb = [], painting = 0;
+  const text = answer.querySelector('.md-body');
+  const paint = () => { painting = 0; text.innerHTML = renderMd(collected); scrollMessages(); };
+  const problem = message => {
+    cancelAnimationFrame(painting);
+    const box = el('div', { className: 'answer-problem', role: 'alert', textContent: message });
+    if (collected) { paint(); answer.append(box); } else text.replaceChildren(box);
+    addAnswerActions(answer, query, collected);
+  };
   try {
     await streamSSE('/api/rag/query', body, {
-      session: (d) => { currentSessionId = d.session_id; if (d.is_new) loadSessions(); },
-      papers: (d) => {
-        lastChunks = turnSources = d.papers || [];
-        renderSources(turnSources);
-        if (d.rerank_warning) {
-          const warning = document.createElement('div');
-          warning.setAttribute('role', 'status');
-          warning.className = 'mb-2 text-sm text-amber-700 dark:text-amber-300';
-          warning.textContent = d.rerank_warning;
-          assistantEl.querySelector('.md-body').before(warning);
-        }
+      session: (d) => {
+        currentSessionId = d.session_id;
+        lastQuestion.stored = true;
+        if (d.is_new) { history.replaceState(null, '', '/research/chat?session=' + encodeURIComponent(d.session_id)); loadSessions(); }
       },
+      papers: (d) => {
+        turnSources = d.papers || [];
+        answer.sources = turnSources;
+        renderSources(turnSources);
+        waiting.lastChild.textContent = turnSources.length ? `Reading ${plural(turnSources.length, 'paper')}…` : 'Writing…';
+        if (d.rerank_warning) text.before(el('div', { className: 'answer-warning', role: 'status', textContent: d.rerank_warning }));
+      },
+      web_results: (d) => { turnWeb = Array.isArray(d) ? d : (d.results || []); renderWeb(turnWeb); },
       token: (d) => {
         collected += d.text;
-        assistantEl.querySelector('.md-body').innerHTML = renderMd(collected);
-        scrollMessages();
+        if (waiting.isConnected && collected.trim()) waiting.remove();
+        painting ||= requestAnimationFrame(paint);
       },
       done: (d) => {
-        // Server sends the cleaned, reference-appended final text in d.answer;
-        // fall back to the streamed text if absent.
-        if (d.answer) collected = d.answer;
-        assistantEl.querySelector('.md-body').innerHTML = renderMd(collected);
-        const status = document.getElementById('cite-status');
-        status.textContent = !d.citations_ok ? '⚠ unverified citations' :
-          project && !turnSources.length ? 'Project text only' : '✓ citation numbers checked';
-        status.className = 'text-[11px] ' + (d.citations_ok ? 'text-emerald-500' : 'text-amber-500');
+        cancelAnimationFrame(painting);
+        collected = d.answer;        // checked by the server, with its reference list
+        paint();
+        setCiteStatus(!d.citations_ok ? 'Check the citations' : project && !turnSources.length ? 'Project text only' : 'Citations checked', !d.citations_ok);
         if (project) lastProjectAnswer = collected;
-        addAnswerActions(assistantEl, query, collected);
-        addTurnSourcesButton(assistantEl, turnSources, turnWeb);
+        finishAnswer(answer, query, collected, turnSources, turnWeb);
+        scrollMessages();
       },
-      memories: (d) => { /* could show in a memories drawer */ },
-      web_results: (d) => { const w = Array.isArray(d) ? d : (d.results || []); turnWeb = w; renderWeb(w); },
-      error: (d) => {
-        if (!input.value) input.value = query;
-        assistantEl.querySelector('.md-body').innerHTML = `<div class="text-red-500 text-sm">Error: ${escapeHtml(d.message)}</div>`;
-      },
-    });
+      error: (d) => problem(d.message),
+    }, answering.signal);
   } catch (e) {
-    if (!input.value) input.value = query;
-    assistantEl.querySelector('.md-body').innerHTML = `<div class="text-red-500 text-sm">Request error: ${escapeHtml(e.message)}</div>`;
+    if (answering.signal.aborted) {
+      cancelAnimationFrame(painting);
+      if (collected.trim()) {
+        collected += '\n\n*Stopped before the end.*';
+        paint();
+        finishAnswer(answer, query, collected, turnSources, turnWeb);
+      } else problem('Stopped.');
+    } else problem(e.message);
   } finally {
-    isStreaming = false;
-    document.getElementById("choose-project").disabled = !!currentSessionId && !project;
-    document.getElementById("clear-project").hidden = !project || !!currentSessionId;
-    if (!project && currentSessionId) document.getElementById("project-status").textContent = "Start a new chat to choose a project.";
-    document.getElementById('send-btn').disabled = false;
-    assistantEl.querySelector('.streaming-dot')?.remove();
+    waiting.remove();
+    if (collected.trim()) transcript.push({ role: 'assistant', content: collected });
+    byId('export-chat').hidden = !transcript.length;
+    setStreaming(false);
+    setProject(project);
+    answering = null;
+    loadSessions();
   }
 }
 
-async function streamSSE(url, body, handlers) {
+async function streamSSE(url, body, handlers, signal) {
   const resp = await fetch(url, {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), signal
   });
   if (!resp.ok) {
     const data = await resp.json().catch(() => ({}));
@@ -634,243 +623,165 @@ async function streamSSE(url, body, handlers) {
 }
 
 // ── Messages ──────────────────────────────────────────────────
-function addMessage(role, content, isAssistant=false, streaming=false) {
-  const msgs = document.getElementById('messages');
-  const wrap = document.createElement('div');
-  wrap.className = 'flex gap-3 ' + (role === 'user' ? 'flex-row-reverse' : '');
-
-  const avatar = document.createElement('div');
-  avatar.className = 'w-8 h-8 rounded-lg flex items-center justify-center text-xs font-semibold flex-shrink-0 ' +
-    (role === 'user'
-      ? 'bg-ink-200 dark:bg-ink-700 text-ink-700 dark:text-ink-200'
-      : 'bg-brand-100 dark:bg-brand-900 text-brand-700 dark:text-brand-300');
-  avatar.textContent = role === 'user' ? 'You' : 'AI';
-  wrap.appendChild(avatar);
-
-  const bubble = document.createElement('div');
-  bubble.className = role === 'user'
-    ? 'bg-brand-50 dark:bg-brand-950 border border-brand-200 dark:border-brand-900 rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm max-w-[80%]'
-    : 'flex-1 max-w-[85%]';
+function addMessage(role, content, sources) {
+  const list = byId('messages');
+  const node = el('div', { className: 'message ' + role });
+  node.sources = sources || [];
   if (role === 'user') {
-    bubble.textContent = content;
+    list.querySelectorAll('.last-question').forEach(n => n.classList.remove('last-question'));
+    node.classList.add('last-question');
+    node.append(el('div', { className: 'bubble', textContent: content }), el('div', { className: 'answer-actions' }, action('Edit', editLast)));
+    transcript.push({ role, content });
   } else {
-    const body = document.createElement('div');
-    body.className = 'md-body text-sm leading-relaxed text-ink-700 dark:text-ink-200';
-    body.innerHTML = renderMd(content);
-    bubble.appendChild(body);
-    if (streaming) {
-      const dot = document.createElement('span');
-      dot.className = 'streaming-dot inline-block w-2 h-2 bg-brand-500 rounded-full ml-1 animate-pulse';
-      bubble.appendChild(dot);
-    }
+    const body = el('div', { className: 'md-body' });
+    if (content) body.innerHTML = renderMd(content);
+    node.append(body);
   }
-  wrap.appendChild(bubble);
+  list.append(node);
+  return node;
+}
+const action = (label, run) => el('button', { type: 'button', textContent: label, onclick: run });
 
-  msgs.appendChild(wrap);
-  scrollMessages();
-  return wrap;
+function finishAnswer(node, query, content, sources, web) {
+  node.sources = sources;
+  linkCitations(node.querySelector('.md-body'));
+  addAnswerActions(node, query, content, sources, web);
+  // A loaded chat records its answers here; a streamed one does so when it ends.
+  if (loadingSession) transcript.push({ role: 'assistant', content });
+}
+function addAnswerActions(node, query, content, sources = [], web = []) {
+  if (node.querySelector('.answer-actions')) return;
+  const bar = el('div', { className: 'answer-actions' });
+  if (content) {
+    bar.append(action('Copy', async e => {
+      try { await navigator.clipboard.writeText(content); toast('Copied', { seconds: 2 }); } catch { failed('The browser did not allow copying.'); }
+    }), action('Save to notes', e => saveAnswerToNotes(query, content, e.currentTarget)));
+  }
+  if (sources.length || web.length) {
+    bar.append(action([sources.length && plural(sources.length, 'paper'), web.length && plural(web.length, 'web page')].filter(Boolean).join(', '),
+      () => { showTurnSources(sources, web); showSourceTab(sources.length ? 'papers' : 'web'); setChatPanel('sources'); }));
+  }
+  if (!project) { const again = action('Try again', () => sendQuery(true)); again.className = 'retry-btn'; bar.append(again); }
+  if (bar.children.length) node.append(bar);
 }
 
-function scrollMessages() {
-  const msgs = document.getElementById('messages');
-  msgs.scrollTop = msgs.scrollHeight;
+// Follow the answer only while the reader is at its end.
+let following = true;
+byId('messages').addEventListener('scroll', () => {
+  const box = byId('messages');
+  following = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  byId('jump-latest').hidden = following;
+}, { passive: true });
+function scrollMessages(force = false) {
+  if (!force && !following) return;
+  const box = byId('messages');
+  box.scrollTop = box.scrollHeight;
 }
 
-// ── Answer actions (Save to notes / Copy) ─────────────────────
-function addAnswerActions(assistantEl, query, text) {
-  if (!assistantEl || !text) return;
-  const bubble = assistantEl.querySelector('.md-body')?.parentElement;
-  if (!bubble || bubble.querySelector('.answer-actions')) return;
-  const bar = document.createElement('div');
-  bar.className = 'answer-actions mt-2 flex items-center gap-2';
-
-  const save = document.createElement('button');
-  save.className = 'text-[11px] bg-ink-100 dark:bg-ink-800 hover:bg-brand-100 dark:hover:bg-brand-950 text-ink-600 dark:text-ink-300 px-2.5 py-1 rounded-md';
-  save.textContent = '🗒 Save to notes';
-  save.onclick = () => saveAnswerToNotes(query, text, save);
-  bar.appendChild(save);
-
-  const copy = document.createElement('button');
-  copy.className = 'text-[11px] bg-ink-100 dark:bg-ink-800 hover:bg-brand-100 dark:hover:bg-brand-950 text-ink-600 dark:text-ink-300 px-2.5 py-1 rounded-md';
-  copy.textContent = 'Copy';
-  copy.onclick = () => { try { navigator.clipboard.writeText(text); toast('Copied'); } catch (e) { toast('Copy unavailable'); } };
-  bar.appendChild(copy);
-
-  bubble.appendChild(bar);
-}
-
-// Load a specific turn's sources + web into the side panel.
-function showTurnSources(sources, web) {
-  sources = sources || []; web = web || [];
-  lastChunks = sources;            // so [n] citation chips resolve
-  renderSources(sources);
-  renderWeb(web);
-}
-
-// Add a "Sources N · Web M" button to an answer's action bar that reopens that
-// turn's sources in the side panel.
-function addTurnSourcesButton(assistantEl, sources, web) {
-  const bar = assistantEl && assistantEl.querySelector('.answer-actions');
-  if (!bar || bar.querySelector('.turn-sources-btn')) return;
-  const n = (sources || []).length, m = (web || []).length;
-  if (!n && !m) return;
-  const btn = document.createElement('button');
-  btn.className = 'turn-sources-btn text-[11px] bg-ink-100 dark:bg-ink-800 hover:bg-brand-100 dark:hover:bg-brand-950 text-ink-600 dark:text-ink-300 px-2.5 py-1 rounded-md';
-  btn.textContent = `📎 Sources${n ? ' ' + n : ''}${m ? ' · Web ' + m : ''}`;
-  btn.onclick = () => { showTurnSources(sources, web); showSourceTab(n >= m ? 'papers' : 'web'); setChatPanel('sources'); };
-  bar.appendChild(btn);
-}
-
-async function saveAnswerToNotes(query, content, btn) {
-  const orig = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
-  const title = (query || '').trim().slice(0, 80) || 'Chat answer';
+async function saveAnswerToNotes(query, content, button) {
+  button.disabled = true;
   try {
-    const r = await fetch('/api/rag/notes', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({title, content, agent: currentAgent})
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    toast('Saved to notes: ' + d.id);
-    if (btn) btn.textContent = '✓ Saved';
+    const title = (query || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Chat answer';
+    const note = await labui.api('/api/rag/notes', { title, content, agent: currentAgent });
+    button.textContent = 'Saved';
+    toast('Saved to notes', { kind: 'ok', action: { label: 'Open', href: '/research/notes?note=' + encodeURIComponent(note.id) } });
   } catch (e) {
-    toast('Save failed: ' + e.message);
-    if (btn) { btn.disabled = false; btn.textContent = orig; }
+    button.disabled = false;
+    failed('The note could not be saved. ' + e.message);
   }
 }
 
 // ── Sources ───────────────────────────────────────────────────
+let shownSources = [];
+function setCiteStatus(text, warn = false) { const s = byId('cite-status'); s.textContent = text; s.className = warn ? 'warn' : ''; }
+function showSourceTab(tab) {
+  for (const [name, list] of [['papers', 'sources-list'], ['web', 'web-list']]) {
+    byId(list).hidden = name !== tab;
+    byId('tab-' + name).classList.toggle('on', name === tab);
+    byId('tab-' + name).setAttribute('aria-pressed', String(name === tab));
+  }
+}
+function showTurnSources(sources, web) { renderSources(sources || []); renderWeb(web || []); }
+
 function renderSources(papers) {
-  const list = document.getElementById('sources-list');
-  document.getElementById('papers-count').textContent = papers.length;
-  if (!papers.length) {
-    list.innerHTML = '<div class="text-ink-400 text-center py-8 text-xs">No sources yet.</div>'; return;
-  }
-  const hasMs = !!currentManuscriptId;
-  list.innerHTML = '';
-  papers.forEach((p, i) => {
-    const card = document.createElement('div');
-    card.className = 'border border-ink-200 dark:border-ink-800 rounded-lg p-2.5 hover:border-brand-400 dark:hover:border-brand-700 transition';
-    card.innerHTML = `
-      <div class="flex items-start gap-2 mb-1 cursor-pointer" onclick="openPaper('${escapeJs(p.paper_id)}')">
-        <span class="text-[10px] font-mono bg-brand-100 dark:bg-brand-900 text-brand-700 dark:text-brand-300 px-1.5 py-0.5 rounded">${p.n ?? (i+1)}</span>
-        <span class="font-medium text-xs leading-snug flex-1">${escapeHtml((p.title || p.paper_id).slice(0, 80))}</span>
-      </div>
-      <div class="text-[10px] text-ink-400 ml-7 font-mono truncate">@${escapeHtml(p.citation_key || p.paper_id)}</div>
-      <div class="text-[10px] text-ink-500 ml-7 mt-0.5 truncate">${escapeHtml(p.authors || '')}${p.year ? ' · ' + escapeHtml(p.year) : ''}${p.journal ? ' · ' + escapeHtml(p.journal) : ''}${p.volume ? ' · vol. ' + escapeHtml(p.volume) : ''}${p.pages ? ' · pp. ' + escapeHtml(p.pages) : ''}</div>
-      ${p.doi ? `<a href="https://doi.org/${escapeHtml(p.doi)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="text-[10px] text-brand-600 dark:text-brand-300 hover:underline ml-7 font-mono truncate block">doi:${escapeHtml(p.doi)}</a>` : ''}
-      <div class="text-[10px] text-ink-500 ml-7 mt-0.5">${escapeHtml(p.section_name || '')} · p. ${p.page_start || '—'}${p.page_end && p.page_end !== p.page_start ? '–' + p.page_end : ''}</div>
-      <div class="ml-7 mt-1.5 flex items-center gap-1.5">
-        <button onclick="linkSource('${escapeJs(p.paper_id)}')"
-                ${hasMs ? '' : 'disabled'}
-                title="${hasMs ? 'Link to selected manuscript' : 'Select a manuscript above to enable linking'}"
-                class="text-[10px] px-2 py-0.5 rounded ${hasMs ? 'bg-brand-600 hover:bg-brand-700 text-white' : 'bg-ink-100 dark:bg-ink-800 text-ink-400 cursor-not-allowed'}">
-          + Link to manuscript
-        </button>
-      </div>
-    `;
-    list.appendChild(card);
-  });
+  shownSources = papers;
+  const list = byId('sources-list');
+  byId('papers-count').textContent = papers.length || '';
+  list.replaceChildren(...(papers.length ? papers.map((p, i) => {
+    const pages = p.page_start ? 'p. ' + p.page_start + (p.page_end && p.page_end !== p.page_start ? '–' + p.page_end : '') : '';
+    const card = el('article', { className: 'source' },
+      el('button', { type: 'button', className: 'source-title', onclick: () => openPaper(p.paper_id) }, el('b', { textContent: p.n ?? i + 1 }), el('span', { textContent: p.title || p.paper_id })),
+      el('small', { textContent: [(p.authors || '').split(/;\s*/).slice(0, 3).join('; '), labuiPaper.reference({ ...p, pages: '' })].filter(Boolean).join(' · ') }));
+    card.dataset.paper = p.paper_id;
+    if (p.section_name || pages) {
+      const place = el('small', {}, 'Found in ', p.page_start ? el('a', { className: 'paper-doi', href: '/research/paper/' + encodeURIComponent(p.paper_id) + '/view?page=' + p.page_start, textContent: [p.section_name, pages].filter(Boolean).join(', ') }) : p.section_name);
+      card.append(place);
+    }
+    if (currentManuscriptId) card.append(el('button', { type: 'button', className: 'text-link', textContent: 'Link to manuscript', onclick: e => linkSource(p.paper_id, e.currentTarget) }));
+    return card;
+  }) : [hintText('No paper was used for this answer.')]));
 }
-
 function renderWeb(items) {
-  const list = document.getElementById('web-list');
-  const arr = items || [];
-  document.getElementById('web-count').textContent = arr.length;
-  if (!arr.length) {
-    list.innerHTML = '<div class="text-ink-400 text-center py-8 text-xs">No web results for this query.</div>'; return;
-  }
-  list.innerHTML = arr.map((w, i) => `
-    <article class="border border-ink-200 dark:border-ink-800 rounded-lg p-2.5 hover:border-brand-400 dark:hover:border-brand-700 transition">
-      <div class="flex items-start gap-2 mb-1">
-        <span class="text-[10px] font-mono bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 rounded">w${w.index ?? (i+1)}</span>
-        <a href="${escapeAttr(w.url || '#')}" target="_blank" rel="noopener"
-           class="font-medium text-xs leading-snug flex-1 hover:underline text-ink-800 dark:text-ink-100">
-          ${escapeHtml((w.title || w.url || '').slice(0, 110))}
-        </a>
-      </div>
-      ${w.url ? `<div class="text-[10px] text-ink-400 ml-7 truncate">${escapeHtml(domainOf(w.url))}</div>` : ''}
-      ${w.snippet ? `<div class="text-[11px] text-ink-600 dark:text-ink-300 ml-7 mt-1 leading-relaxed line-clamp-3">${escapeHtml(w.snippet)}</div>` : ''}
-    </article>
-  `).join('');
+  byId('web-count').textContent = items.length || '';
+  byId('web-list').replaceChildren(...(items.length ? items.map((w, i) => {
+    let site = null;
+    try { const u = new URL(w.url); if (/^https?:$/.test(u.protocol)) site = u; } catch {}
+    const label = [el('b', { textContent: 'w' + (w.index ?? i + 1) }), el('span', { textContent: w.title || w.url || 'Web page' })];
+    const card = el('article', { className: 'source' }, site ? el('a', { className: 'source-title', href: site.href, target: '_blank', rel: 'noopener noreferrer' }, ...label) : el('div', { className: 'source-title' }, ...label));
+    if (site) card.append(el('small', { textContent: site.hostname.replace(/^www\./, '') }));
+    if (w.snippet) card.append(el('small', { className: 'clamp-3', textContent: w.snippet }));
+    return card;
+  }) : [hintText('No web page was used for this answer.')]));
 }
-
-function domainOf(url) {
-  try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return url; }
-}
-function escapeAttr(s) { return String(s).replace(/"/g, '&quot;'); }
-
-async function linkSource(paperId) {
-  if (!currentManuscriptId) { alert('Pick a manuscript first.'); return; }
+async function linkSource(paperId, button) {
   const fd = new FormData();
   fd.set('ms_id', currentManuscriptId);
   fd.set('paper_id', paperId);
   fd.set('link_type', 'related');
-  fd.set('note', 'From chat session ' + (currentSessionId || ''));
+  fd.set('note', 'From chat');
+  button.disabled = true;
   try {
-    const r = await fetch('/api/rag/links', {method: 'POST', body: fd});
-    const d = await r.json();
-    if (d.success) {
-      toast('Linked ' + paperId.slice(0, 24) + ' to manuscript');
-    } else {
-      alert(d.error || 'Link failed');
-    }
-  } catch (e) { alert('Link failed: ' + e.message); }
+    const d = await (await fetch('/api/rag/links', {method: 'POST', body: fd})).json();
+    if (!d.success) throw new Error(d.error || 'The link was not saved.');
+    button.textContent = 'Linked';
+  } catch (e) { button.disabled = false; failed(e.message); }
 }
+function openPaper(paperId) { labuiPaper.open(paperId); }
 
-function toast(msg) {
-  const t = document.createElement('div');
-  t.className = 'fixed bottom-4 right-4 bg-ink-800 dark:bg-ink-100 text-white dark:text-ink-900 px-4 py-2 rounded-lg text-sm shadow-lg z-50';
-  t.textContent = msg;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2500);
-}
-
-async function openPaper(paperId) {
-  // Open the window synchronously (inside the click) so popup blockers allow
-  // it — after the await the transient activation may have expired and
-  // window.open returns null.
-  const w = window.open('', '_blank');
-  if (w) w.document.write('<p style="font-family:Inter,sans-serif;color:#8b94a6;margin:40px">Loading…</p>');
-  try {
-    const r = await fetch('/api/rag/paper?id=' + encodeURIComponent(paperId));
-    const d = await r.json();
-    if (!w) throw new Error('popup blocked');
-    w.document.open();
-    w.document.write(`
-      <html><head><title>${escapeHtml(d.title || paperId)}</title>
-      <style>body{font-family:Inter,sans-serif;max-width:780px;margin:30px auto;padding:0 20px;color:#171512;line-height:1.6}
-      h1{font-size:20px} h2{font-size:14px;color:#6e675d;font-weight:600} .meta{color:#9a9184;font-size:13px}
-      .toc{margin:14px 0;padding:14px;background:#f4efe6;border-radius:8px;font-size:13px}
-      a{color:#de4b2c}</style></head><body>
-      <h1>${escapeHtml(d.title || paperId)}</h1>
-      <div class="meta">${escapeHtml(d.authors || '')} ${d.year ? '· ' + d.year : ''}</div>
-      ${d.pdf_available ? `<p><a href="/research/paper/${encodeURIComponent(paperId)}/view" target="_blank">Read & clip ↗</a></p>` : ''}
-      <div class="toc"><strong>Sections:</strong><br/>${(d.sections || []).map(s => `${escapeHtml(s.name)} (p. ${s.page_start}${s.page_end !== s.page_start ? '–' + s.page_end : ''})`).join('<br/>')}</div>
-      ${d.summary ? `<h2>Summary</h2><pre style="white-space:pre-wrap;font-family:inherit">${escapeHtml(d.summary)}</pre>` : ''}
-      </body></html>`);
-    w.document.close();
-  } catch (e) {
-    if (w) { try { w.close(); } catch (_) {} }
-    alert('Failed to load paper: ' + e.message);
+// ── Citations in the text ─────────────────────────────────────
+function renderMd(md) { return renderMarkdown(md); }
+// [2], [1, 3], [2-4] and [paper_id] become buttons that open the paper of that answer.
+function linkCitations(root) {
+  const sources = root.closest('.message').sources || [];
+  const byNumber = new Map(sources.map((p, i) => [String(p.n ?? i + 1), p]));
+  const byKey = new Map(sources.map(p => [p.paper_id, p]));
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n =>
+    n.parentElement.closest('code, pre, a, .katex, .cite-chip') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const nodes = [];
+  while (walker.nextNode()) if (walker.currentNode.data.includes('[')) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const parts = node.data.split(/(\[(?:\d+(?:\s*[,;–-]\s*\d+)*|[A-Za-z][\w-]+)\])/);
+    if (parts.length < 2) continue;
+    node.replaceWith(...parts.map(part => {
+      if (!/^\[.+\]$/.test(part)) return part;
+      const inner = part.slice(1, -1), paper = byKey.get(inner) || byNumber.get(inner.match(/^\d+$/)?.[0]);
+      if (paper) return chip(paper, inner);
+      if (!/^\d/.test(inner)) return part;
+      const group = el('span', { className: 'cite-group' });
+      for (const x of inner.split(/\s*([,;–-])\s*/)) {
+        if (byNumber.has(x)) group.append(chip(byNumber.get(x), x));
+        else if (/[–-]/.test(x)) group.append('–');
+        else if (/\d/.test(x)) group.append(`[${x}]`);
+      }
+      return group;
+    }));
   }
-}
-
-// ── Markdown ──────────────────────────────────────────────────
-function renderMd(md) {
-  return renderMarkdown(md).replace(/\[([a-zA-Z][\w\-]+)\]/g, (m, id) => {
-    const paper = lastChunks.find(p => p.paper_id === id);
-    if (!paper) return m;
-    return `<span class="cite-chip" onclick="openPaper('${id.replace(/'/g, "\\'")}')" title="${escapeHtml(paper.title || id)}">${id.slice(0, 18)}</span>`;
-  });
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-function escapeJs(s) {
-  return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  function chip(paper, label) {
+    const b = el('button', { type: 'button', className: 'cite-chip', textContent: label, title: paper.title || paper.paper_id, onclick: () => openPaper(paper.paper_id) });
+    b.onmouseenter = () => document.querySelectorAll('#sources-list .source').forEach(c => c.classList.toggle('flash', c.dataset.paper === paper.paper_id));
+    b.onmouseleave = () => document.querySelectorAll('.source.flash').forEach(c => c.classList.remove('flash'));
+    return b;
+  }
 }
 </script>
 {% endblock %}

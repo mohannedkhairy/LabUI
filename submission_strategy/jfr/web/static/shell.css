@@ -59,9 +59,9 @@
 .sheet-head h2 { font-size: 20px; }
 .sheet-body { padding: 14px 20px 20px; display: grid; gap: 14px; }
 .sheet-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.field { display: grid; gap: 5px; min-width: 0; }
-.field > span, .field > label { font-size: 12px; font-weight: 500; color: var(--ink-muted); }
-.field :is(input, select, textarea) { width: 100%; }
+.form-field { display: grid; gap: 5px; min-width: 0; }
+.form-field > span, .form-field > label { font-size: 12px; font-weight: 500; color: var(--ink-muted); }
+.form-field :is(input, select, textarea) { width: 100%; }
 .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
 .help-text { font-size: 12.5px; line-height: 1.6; color: var(--ink-muted); }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; font-size: 13px; align-items: center; }
@@ -71,3 +71,43 @@
 .empty-state { text-align: center; padding: 44px 20px; color: var(--ink-muted); }
 .empty-state h2, .empty-state h3 { font-size: 18px; color: var(--ink); margin-bottom: 6px; }
 .empty-state p { max-width: 46ch; margin: 0 auto 16px; font-size: 13px; line-height: 1.65; }
+
+/* A page that fills the window; its panels scroll instead of the page. */
+@media (min-width: 1024px) {
+  .app-main.fit { display: flex; flex-direction: column; overflow: hidden; }
+  .app-main.fit > header { flex: none; padding-bottom: 14px; }
+  .app-main.fit > #page-body { flex: 1; min-height: 0; padding-bottom: 20px; display: flex; flex-direction: column; }
+}
+@media (max-width: 1023px) {
+  .app-main.fit { display: flex; flex-direction: column; overflow: hidden; }
+  .app-main.fit > header { flex: none; flex-wrap: nowrap; padding: 10px 14px 8px; align-items: center; }
+  .app-main.fit > header :is(.workspace-breadcrumb, p) { display: none; }
+  .app-main.fit > header h1 { font-size: 20px; }
+  .app-main.fit > header > div:last-child { width: auto; padding-bottom: 0; }
+  .app-main.fit > #page-body { flex: 1; min-height: 0; padding: 0 10px 10px; display: flex; flex-direction: column; }
+}
+
+.panel { min-width: 0; min-height: 0; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; overflow: hidden; }
+.text-link { color: var(--signal-ink); font-size: 12.5px; font-weight: 500; text-underline-offset: 2px; }
+.text-link:hover { text-decoration: underline; }
+.icon-btn { display: inline-grid; place-items: center; min-width: 30px; min-height: 30px; border-radius: 7px; color: var(--ink-muted); }
+.icon-btn:hover { background: var(--sunken); color: var(--ink); }
+
+/* Paper details */
+.paper-title { font-family: var(--font-display); font-size: 21px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+.paper-authors { font-size: 13px; line-height: 1.6; margin-top: -8px; }
+.paper-doi { color: var(--signal-ink); font-size: 12px; overflow-wrap: anywhere; }
+.paper-doi:hover { text-decoration: underline; }
+.paper-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.paper-text { font-size: 13.5px; line-height: 1.7; overflow-wrap: anywhere; }
+.paper-sections { display: grid; gap: 5px; margin-top: 10px; font-size: 12.5px; color: var(--ink-muted); }
+.paper-sections li { display: flex; justify-content: space-between; gap: 12px; }
+:is(#paper-sheet, .paper-panel) summary { cursor: pointer; font-size: 12.5px; color: var(--ink-muted); }
+.paper-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.paper-form .full { grid-column: 1 / -1; }
+.paper-lookup { display: flex; gap: 8px; }
+.paper-lookup input { flex: 1; min-width: 0; }
+.paper-matches { display: grid; gap: 8px; }
+.paper-matches:empty { display: none; }
+.paper-match { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.paper-match > div { min-width: 0; display: grid; gap: 3px; }

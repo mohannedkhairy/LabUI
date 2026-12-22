@@ -8,29 +8,24 @@ function script(name) {
   return fs.readFileSync(path.join(__dirname, "../submission_strategy/jfr/web/static", name), "utf8");
 }
 
-test("library suggestions use plain text and never submit edits", () => {
-  const tags = [], nodes = [];
-  function createElement(tag) {
-    tags.push(tag);
-    return { appendChild: node => nodes.push(node) };
-  }
+test("the library check reports findings as text and changes nothing", () => {
   const code = script("library.js");
-  const context = { document: { createElement } };
-  vm.runInNewContext(code.slice(code.indexOf("function showOrganizationPreview"), code.indexOf("let previewVersion")), context);
-  context.showOrganizationPreview(createElement("section"), {
+  const context = { plural: (n, one) => n + " " + one };
+  vm.runInNewContext(code.slice(code.indexOf("function checkSections"), code.indexOf("load();\ngaps();")), context);
+  const sections = context.checkSections({
+    duplicates: [{ candidates: [{ paper_id: "one", title: "<img src=x>", note_count: 2 }, { paper_id: "two", year: 2020, doi: "10.1/x", note_count: 0 }] }],
     folder_suggestions: [{ paper_id: "one", folder_name: "<Salt>", title: "Salt study", matched_terms: ["salt"] }],
     title_repairs: [
       { paper_id: "one", current: "Salt ⠁ study", suggested: "Salt study", reason: "Same DOI", source_paper_id: "two" },
       { paper_id: "three", current: "F�ow", suggested: null, reason: "Check PDF" },
     ],
   });
-  const text = nodes.map(n => n.textContent).join(" ");
-  assert.match(text, /<Salt> · Salt study/);
-  assert.match(text, /Title terms matched — salt/);
-  assert.match(text, /Suggested title — Salt study/);
-  assert.match(text, /Source paper two/);
-  assert.match(text, /Manual review needed/);
-  assert.ok(!tags.includes("button") && !tags.includes("form"));
+  const text = JSON.stringify(sections);
+  for (const part of ["<img src=x>", "one · no year · no DOI · 2 review note", "Folder: <Salt>", "Shared words: salt", "Suggested: Salt study", "From two", "Compare it with the PDF"])
+    assert.ok(text.includes(part), part);
+  // Everything is shown through textContent, and the check itself sends no edits.
+  const check = code.slice(code.indexOf("byId('checkLibrary')"), code.indexOf("function checkSections"));
+  assert.ok(!/innerHTML|'(PUT|POST|DELETE)'/.test(check));
 });
 
 test("Scout ignores stale widget refreshes and repeat submits during a manual request", async () => {

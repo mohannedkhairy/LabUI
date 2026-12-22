@@ -93,7 +93,7 @@ let pendingText = '';
     pdfDoc = await pdfjsLib.getDocument('/api/rag/pdf?id=' + encodeURIComponent(PAPER_ID)).promise;
     document.getElementById('pageCount').textContent = pdfDoc.numPages;
     document.getElementById('loadMsg').style.display = 'none';
-    await renderPage(1);
+    await renderPage(parseInt(new URLSearchParams(location.search).get('page'), 10) || 1);
     loadClips();
   } catch (e) {
     document.getElementById('loadMsg').textContent = 'Failed to load PDF: ' + e.message;

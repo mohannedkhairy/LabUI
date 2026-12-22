@@ -230,7 +230,7 @@
   </aside>
 
   <!-- ── Main ───────────────────────────────────────────────────── -->
-  <main class="flex-1 overflow-y-auto scroll-thin app-main">
+  <main class="flex-1 overflow-y-auto scroll-thin app-main {% block main_class %}{% endblock %}">
     <header class="sticky top-0 z-10 px-4 sm:px-6 lg:px-8 pt-5 lg:pt-7 pb-4 lg:pb-5 flex flex-wrap sm:flex-nowrap items-end justify-between gap-3 lg:gap-4"
             style="background: linear-gradient(to bottom, var(--surface) 62%, color-mix(in srgb, var(--surface) 85%, transparent) 88%, transparent)">
       <div class="min-w-0 flex-1">
@@ -265,14 +265,14 @@
     <button type="button" class="module-action" data-close aria-label="Close">{{ module_icon('Close', 18) }}</button>
   </div>
   <form class="sheet-body" autocomplete="off">
-    <label class="field"><span>Title</span><input name="title" class="input" required maxlength="300"></label>
-    <div class="field" data-for="task experiment">
+    <label class="form-field"><span>Title</span><input name="title" class="field" required maxlength="300"></label>
+    <div class="form-field" data-for="task experiment">
       <label for="quick-add-date">When</label>
-      <input id="quick-add-date" name="date" type="date" class="input">
+      <input id="quick-add-date" name="date" type="date" class="field">
       <div class="flex flex-wrap gap-1.5"><button type="button" class="chip" data-day="0">Today</button><button type="button" class="chip" data-day="1">Tomorrow</button><button type="button" class="chip" data-day="7">In a week</button><button type="button" class="chip" data-day="">No date</button></div>
     </div>
-    <label class="field" data-for="task"><span>Priority</span><select name="priority" class="input"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option></select></label>
-    <label class="field"><span>Details (optional)</span><textarea name="text" class="input" rows="4"></textarea></label>
+    <label class="form-field" data-for="task"><span>Priority</span><select name="priority" class="field"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option></select></label>
+    <label class="form-field"><span>Details (optional)</span><textarea name="text" class="field" rows="4"></textarea></label>
     <div class="sheet-foot"><button type="button" class="toolbar-btn" data-close>Cancel</button><button type="submit" class="toolbar-btn btn-signal">Save</button></div>
   </form>
 </dialog>

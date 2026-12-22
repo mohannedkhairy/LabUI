@@ -1,0 +1,6 @@
+{# One view of a paper for chat, search and the library: labuiPaper.open(id). Needs _markdown.html. #}
+<dialog id="paper-sheet" class="sheet wide" aria-label="Paper details">
+  <div class="sheet-head"><span class="eyebrow">Paper</span><button type="button" class="module-action" data-close aria-label="Close">{{ module_icon('Close', 18) }}</button></div>
+  <div class="sheet-body" id="paper-sheet-body"></div>
+</dialog>
+<script src="{{ asset('paper-sheet.js') }}"></script>

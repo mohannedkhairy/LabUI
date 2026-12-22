@@ -1,4 +1,4 @@
-<details id="trash" class="mb-4 rounded-xl border border-gray-200 dark:border-ink-800 p-4 text-sm">
+<details id="trash" class="tile tile-tight mb-4 mt-6 text-sm">
   <summary class="cursor-pointer font-medium">{{ trash_label }} trash</summary>
   <div id="trash-items" class="mt-3 space-y-2" aria-live="polite"></div>
 </details>
@@ -23,7 +23,7 @@
           (entry.article_count == null ? '' : ' · Articles ' + entry.article_count);
         const restore = document.createElement('button');
         restore.type = 'button';
-        restore.className = 'text-indigo-600 hover:underline disabled:opacity-50';
+        restore.className = 'text-link';
         restore.textContent = 'Restore';
         restore.onclick = async () => {
           restore.disabled = true;
