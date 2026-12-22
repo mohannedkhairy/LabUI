@@ -24,3 +24,6 @@ engine/target
 !deploy/
 !deploy/subscriptions/
 !deploy/subscriptions/worker.py
+!deploy/subscriptions/models.py
+!tests-parity/
+!tests-parity/export_specter_onnx.py

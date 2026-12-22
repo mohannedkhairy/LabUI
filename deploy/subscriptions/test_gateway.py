@@ -1,4 +1,3 @@
-import asyncio
 import base64
 import os
 import tempfile
@@ -11,9 +10,8 @@ import httpx
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from starlette.requests import Request
 
-from gateway import Service, create
+from gateway import create
 from worker import prepare
 
 

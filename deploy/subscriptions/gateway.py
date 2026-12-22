@@ -9,7 +9,6 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
-import jwt
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
@@ -50,6 +49,7 @@ class Service:
             raise ValueError("Each worker needs a unique URL and random private token")
 
     def identity(self, request):
+        import jwt
         token = request.cookies.get("__session")
         if not token or len(token) > 8192:
             return None
@@ -180,6 +180,11 @@ def create():
     service = Service(os.environ)
     @asynccontextmanager
     async def lifespan(app):
+        from cryptography.hazmat.primitives.serialization import load_pem_public_key
+        from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
+        import jwt
+        if not isinstance(load_pem_public_key(service.public_key.encode()), RSAPublicKey):
+            raise ValueError("Set CLERK_JWT_PUBLIC_KEY to the Clerk instance RSA public key")
         async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=8), trust_env=False) as client:
             app.state.client = client
             yield

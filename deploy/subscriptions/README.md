@@ -27,7 +27,7 @@ Create one [Altare Docker App](https://docs.altare.gg/apps/docker) per available
 | LABUI_EMBED_MODEL | An embedding model ID allowed by that key |
 | LABUI_EMBED_DIM | The number of dimensions returned by that embedding model |
 
-Use a funded API-credit key for hosted application traffic. Configure quotas in the provider account. Uploading a paper sends extracted passages to the hosted embedding service. In Settings, the subscriber chooses whether chat and findings extraction may send research context. Text-based journal matching works on a fresh worker. Dense journal matching requires the SPECTER2 ONNX bundle in `/data/library/jfr/models/specter2-base-onnx`. Optional OCR assets belong in the workspace's model directory. A publisher-authorized Clarivate key can be supplied as `LABUI_DESKTOP_CLARIVATE_API_KEY` or the subscriber can import an official JCR CSV.
+Use a funded API-credit key for hosted application traffic. Configure quotas in the provider account. Uploading a paper sends extracted passages to the hosted embedding service. In Settings, the subscriber chooses whether chat and findings extraction may send research context. The image build stages PP-OCRv6 and exports SPECTER2 for journal matching, checking the exported vectors against the reference model. The PDF layout model downloads to the persistent volume on first use. A publisher-authorized Clarivate key can be supplied as `LABUI_DESKTOP_CLARIVATE_API_KEY` or the subscriber can import an official JCR CSV.
 
 ## Switch the public app
 
