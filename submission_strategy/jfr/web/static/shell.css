@@ -1,0 +1,73 @@
+/* Page shell of the WebUI: phone navigation, quick add, messages and shared page pieces.
+   (module-navigation.css is shared with the desktop app, so web-only rules live here.) */
+.app-frame { height: 100vh; height: 100dvh; }
+.module-bar { padding-top: max(7px, env(safe-area-inset-top)); }
+.module-action.is-primary { background: var(--signal); color: #fff; }
+.module-action.is-primary:hover { background: var(--signal-ink); color: #fff; }
+.module-bar form { margin: 0; }
+.module-title { display: none; }
+
+.bottom-nav { display: none; }
+@media (max-width: 767px) {
+  .module-bar { flex-wrap: nowrap; gap: 4px; padding-inline: 8px; }
+  .module-tabs, #mobile-nav-button { display: none; }
+  .module-title { display: block; margin-right: auto; font: 500 15px/1 var(--font-sans); color: var(--ink); letter-spacing: -.02em; }
+  .module-search { margin-left: 0; border: 0; background: none; box-shadow: none; }
+  .module-search, .module-action, #mobile-nav-button { min-width: 40px; min-height: 40px; }
+  .module-bar .hide-phone { display: none; }
+  .bottom-nav {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); flex: none;
+    padding: 4px 6px max(4px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface) 88%, var(--ground));
+  }
+  .bottom-nav :is(a, button) {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    min-height: 48px; border-radius: 10px; color: var(--ink-muted); font: 500 10.5px/1.2 var(--font-sans);
+  }
+  .bottom-nav [aria-current] { color: var(--signal-ink); background: var(--signal-wash); }
+  .ws-focus .bottom-nav { display: none; }
+  /* Below 16px, phones zoom into a field when it takes focus. */
+  main :is(input:not([type=checkbox]):not([type=radio]), select, textarea), dialog :is(input, select, textarea), #cmdk-input { font-size: 16px !important; }
+}
+
+/* Messages */
+#labui-toasts {
+  position: fixed; z-index: 200; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 8px; width: min(460px, calc(100vw - 24px)); pointer-events: none;
+}
+@media (max-width: 767px) { #labui-toasts { bottom: calc(72px + env(safe-area-inset-bottom)); } }
+.labui-toast {
+  display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 10px; pointer-events: auto;
+  background: var(--raised); color: var(--ink); border: 1px solid var(--line-firm); font-size: 13px; line-height: 1.5;
+  box-shadow: 0 16px 44px -18px rgba(0,0,0,.45); animation: cmdk-in .2s ease both; overflow-wrap: anywhere;
+}
+.labui-toast.error { border-left: 3px solid var(--danger); }
+.labui-toast.ok { border-left: 3px solid var(--ok, var(--signal)); }
+.labui-toast > span { flex: 1; min-width: 0; }
+.labui-toast :is(a, button) { flex: none; color: var(--signal-ink); font-weight: 500; }
+
+/* Dialogs */
+.sheet {
+  width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow: auto;
+  border: 1px solid var(--line-firm); border-radius: 14px; background: var(--raised); color: var(--ink);
+  box-shadow: 0 28px 80px -24px rgba(0,0,0,.55);
+}
+.sheet::backdrop { background: color-mix(in srgb, var(--ground) 65%, transparent); backdrop-filter: blur(3px); }
+.sheet.wide { width: min(720px, calc(100vw - 24px)); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px 0; }
+.sheet-head h2 { font-size: 20px; }
+.sheet-body { padding: 14px 20px 20px; display: grid; gap: 14px; }
+.sheet-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.field { display: grid; gap: 5px; min-width: 0; }
+.field > span, .field > label { font-size: 12px; font-weight: 500; color: var(--ink-muted); }
+.field :is(input, select, textarea) { width: 100%; }
+.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+.help-text { font-size: 12.5px; line-height: 1.6; color: var(--ink-muted); }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; font-size: 13px; align-items: center; }
+.keys kbd { font: 11px/18px var(--font-mono); padding: 1px 6px; border: 1px solid var(--line-firm); border-radius: 5px; background: var(--sunken); }
+
+/* An empty page says what belongs there and gives the first step. */
+.empty-state { text-align: center; padding: 44px 20px; color: var(--ink-muted); }
+.empty-state h2, .empty-state h3 { font-size: 18px; color: var(--ink); margin-bottom: 6px; }
+.empty-state p { max-width: 46ch; margin: 0 auto 16px; font-size: 13px; line-height: 1.65; }

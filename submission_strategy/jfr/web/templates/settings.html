@@ -2,7 +2,7 @@
 {% block title %}Settings{% endblock %}
 {% block heading %}Settings{% endblock %}
 {% block subtitle %}AI providers, models and appearance{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/ai-settings.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('ai-settings.css') }}">{% endblock %}
 {% block content %}
 <div class="ai-settings">
   {% if cloud %}
@@ -29,4 +29,4 @@
   </section>
 </div>
 {% endblock %}
-{% block scripts %}{% if cloud %}<script src="/static/ai-settings.js" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{% if cloud %}<script src="{{ asset('ai-settings.js') }}" defer></script>{% endif %}{% endblock %}

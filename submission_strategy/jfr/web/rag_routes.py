@@ -55,6 +55,7 @@ from retrieval.rerank import load_reranker  # noqa: E402
 from retrieval.remote import RemoteModelError  # noqa: E402
 import cloud_ai  # noqa: E402
 from retrieval.search import search as _search  # noqa: E402
+from generation import history as _history  # noqa: E402
 from generation.validate import validate_citations  # noqa: E402
 from generation.citations import build_citation_map, build_references, strip_model_references  # noqa: E402
 from generation.agents import AGENTS, get_agent, DEFAULT_AGENT, WRITING_SECTIONS  # noqa: E402
@@ -541,15 +542,32 @@ def _load_style_samples() -> Optional[str]:
     return "\n\n".join(parts) if parts else None
 
 
+_index_wake = threading.Event()   # set after an upload, so indexing starts at once
+
+
+def _wait_for_index_work(seconds: float) -> None:
+    _index_wake.wait(seconds)
+    _index_wake.clear()
+
+
+def _run_failure(result) -> str:
+    """The last meaningful line of a failed run, for people rather than logs."""
+    lines = [line.strip() for line in (result.stderr.strip() or result.stdout.strip()).splitlines() if line.strip()]
+    print("[index] " + "\n".join(lines[-20:]))
+    text = lines[-1] if lines else "no details were reported"
+    text = re.sub(r"^(?:[\w.]+(?:Error|Exception|Exit)):\s*", "", text)
+    return text if len(text) <= 240 else text[:240].rsplit(" ", 1)[0] + "…"
+
+
 def _auto_index_loop() -> None:
-    time.sleep(60)
+    _wait_for_index_work(60)
     retry_vectors = 0.0
     while True:
         try:
             _ingest_state["last_check"] = time.time()
             if not PAPERS_PDF_DIR.exists():
                 _ingest_state["message"] = "Papers folder not found"
-                time.sleep(INGEST_POLL_INTERVAL)
+                _wait_for_index_work(INGEST_POLL_INTERVAL)
                 continue
 
             # DB may not exist yet on a fresh instance — build_index creates it.
@@ -561,18 +579,12 @@ def _auto_index_loop() -> None:
             _ingest_state["new_count"] = len(new_ids)
 
             if new_ids and not _index_run_lock.acquire(blocking=False):
-                _ingest_state["message"] = "Index run already in progress — waiting"
+                _ingest_state["message"] = "Indexing is already under way. New papers are next."
             elif new_ids:
                 try:
                     _ingest_state["running"] = True
-                    _ingest_state["message"] = f"Indexing {len(new_ids)} new paper(s)…"
+                    _ingest_state["message"] = f"Reading and indexing {len(new_ids)} new paper{'s' if len(new_ids) != 1 else ''}…"
                     _ingest_state["last_returncode"] = None
-
-                    def _tail(out: str, err: str, n: int = 180) -> str:
-                        """Whichever stream is non-empty wins. Strips ANSI/blank lines."""
-                        body = (err.strip() or out.strip() or "").splitlines()
-                        body = [ln for ln in body if ln.strip()]
-                        return (" │ ".join(body[-3:]) or "(no output)")[-n:]
 
                     r1 = subprocess.run(
                         [sys.executable, "-m", "ingest.parse_pdfs"],
@@ -580,7 +592,7 @@ def _auto_index_loop() -> None:
                     )
                     if r1.returncode != 0:
                         _ingest_state["last_returncode"] = r1.returncode
-                        _ingest_state["message"] = f"parse_pdfs failed (exit {r1.returncode}): {_tail(r1.stdout, r1.stderr)}"
+                        _ingest_state["message"] = f"Reading the PDFs failed: {_run_failure(r1)}"
                     else:
                         r2 = subprocess.run(
                             [sys.executable, "-m", "ingest.build_index"],
@@ -588,7 +600,7 @@ def _auto_index_loop() -> None:
                         )
                         _ingest_state["last_returncode"] = r2.returncode
                         if r2.returncode != 0:
-                            _ingest_state["message"] = f"build_index failed (exit {r2.returncode}): {_tail(r2.stdout, r2.stderr)}"
+                            _ingest_state["message"] = f"Indexing stopped: {_run_failure(r2)}"
                         else:
                             _ingest_state["message"] = _indexed_message(new_ids)
                             # Generate summaries for the newly indexed papers in the
@@ -608,7 +620,7 @@ def _auto_index_loop() -> None:
             _ingest_state["message"] = f"Error: {exc}"
             _ingest_state["running"] = False
 
-        time.sleep(INGEST_POLL_INTERVAL)
+        _wait_for_index_work(INGEST_POLL_INTERVAL)
 
 
 def start_auto_index() -> None:
@@ -849,6 +861,9 @@ class QueryBody(BaseModel):
     images: list[str] = []
     selected_paper_ids: Optional[list[str]] = None
     library_only: bool = False
+    include_history: bool = False         # send earlier turns of this session
+    replace_last: bool = False            # ask the latest question again, or a corrected version
+    web_search: bool = True
     doc_context: Optional[str] = None
     # Skill-backed agents (writing): which manuscript section, and whether we are
     # drafting new prose or reworking `draft_text`.
@@ -861,7 +876,7 @@ def _stream_tokens(query, chunks, agent_id=DEFAULT_AGENT, web_results=None,
                    images=None, doc_context=None, memories=None,
                    base_url=OLLAMA_BASE_URL, gen_model=GEN_MODEL,
                    style_samples=None, draft_text=None, section=None,
-                   write_mode="draft", project_text=None):
+                   write_mode="draft", project_text=None, earlier=None):
     from generation.prompt import build_messages
 
     messages = build_messages(
@@ -870,6 +885,7 @@ def _stream_tokens(query, chunks, agent_id=DEFAULT_AGENT, web_results=None,
         style_samples=style_samples, draft_text=draft_text,
         section=section, mode=write_mode,
     )
+    _history.include(messages, earlier)
 
     if project_text:
         # Academic Chat normally restricts every answer to paper excerpts.
@@ -977,6 +993,21 @@ def api_query(body: QueryBody):
     if not query:
         raise HTTPException(400, "empty query")
 
+    turns = []
+    if session_id and not project:
+        session = _mem.get_session(session_id)
+        if not session:
+            raise HTTPException(404, "This conversation no longer exists. Start a new chat.")
+        turns = session["turns"]
+        if body.replace_last:
+            last = max((i for i, t in enumerate(turns) if t["role"] == "user"), default=len(turns))
+            turns = turns[:last]
+    # A scoped question must rest on its chosen papers alone.
+    if not body.include_history or body.library_only or selected_paper_ids is not None:
+        turns = []
+    search_text = _history.search_text(query, turns)
+    earlier = _history.messages(turns)
+
     # Only the question reaches retrieval. A project with no library papers
     # must not fall through to an unrestricted search.
     chunks, web_results = [], []
@@ -984,11 +1015,11 @@ def api_query(body: QueryBody):
     if not project or selected_paper_ids:
         tok, emb, rnk = _get_models()
         try:
-            qvec = _query_vector(query, warnings)
+            qvec = _query_vector(search_text, warnings)
             with ThreadPoolExecutor(max_workers=2) as pool:
-                local_fut = pool.submit(_search, query, qvec, rnk, top_k, selected_paper_ids,
+                local_fut = pool.submit(_search, search_text, qvec, rnk, top_k, selected_paper_ids,
                                         on_rerank_error=warnings.append)
-                web_fut = None if body.library_only or project else pool.submit(_web_search, query, top_k)
+                web_fut = None if body.library_only or project or not body.web_search else pool.submit(_web_search, search_text, top_k)
                 chunks = local_fut.result()
                 web_results = web_fut.result() if web_fut else []
         except HTTPException:
@@ -1011,7 +1042,7 @@ def api_query(body: QueryBody):
     memories = []
     try:
         if not body.library_only and not project:
-            memories = _mem.search_memories(qvec, query, top_k=5)
+            memories = _mem.search_memories(qvec, search_text, top_k=5)
     except Exception:
         pass
 
@@ -1023,6 +1054,8 @@ def api_query(body: QueryBody):
         if project:
             project_context.bind(session_id, body.project.key)
     try:
+        if body.replace_last and not project and not is_new_session:
+            _mem.drop_last_exchange(session_id)
         _mem.add_turn(session_id, "user", query, agent_id)
     except Exception:
         if project:
@@ -1079,17 +1112,19 @@ def api_query(body: QueryBody):
                 f"data: {json.dumps([{'content': m['content'], 'memory_type': m['memory_type']} for m in memories])}\n\n"
             )
 
+        collected, finished = [], False
         try:
-            collected = []
             for token in _stream_tokens(
                 query, chunks, agent_id, web_results, images, doc_context, memories,
                 base_url, gen_model, style_samples, draft_text, section, write_mode,
                 **({"project_text": project[0]} if project else {}),
+                **({"earlier": earlier} if earlier else {}),
             ):
                 collected.append(token)
                 yield f"event: token\ndata: {json.dumps({'text': token})}\n\n"
 
             raw_text = "".join(collected)
+            finished = True
 
             # Drop any reference list the model wrote on its own, then append our
             # numbered (ACS-style) References built from the cited sources. The
@@ -1106,6 +1141,12 @@ def api_query(body: QueryBody):
                 if not answer.strip():
                     raise ValueError("The model returned no visible answer.")
                 _mem.add_turn(session_id, "assistant", final_text, agent_id, sources=papers_meta, web=[])
+            elif answer.strip():
+                try:
+                    _mem.add_turn(session_id, "assistant", answer + references, agent_id,
+                                  sources=papers_meta, web=web_results)
+                except Exception:
+                    pass
 
             yield (
                 f"event: done\n"
@@ -1114,15 +1155,18 @@ def api_query(body: QueryBody):
 
             if project:
                 return  # Never extract project answers into shared research memory.
-            try:
-                _mem.add_turn(
-                    session_id, "assistant", answer + references, agent_id,
-                    sources=papers_meta, web=web_results,
-                )
-            except Exception:
-                pass
             _mem_executor.submit(_async_extract_memory, query, answer, session_id, tok, emb, base_url, gen_model)
 
+        except GeneratorExit:
+            # The reader pressed Stop or left the page: keep what was already written.
+            text = "".join(collected).strip()
+            if text and not project and not finished:
+                try:
+                    _mem.add_turn(session_id, "assistant", text + "\n\n*Stopped before the end.*", agent_id,
+                                  sources=papers_meta, web=web_results)
+                except Exception:
+                    pass
+            raise
         except Exception as e:
             yield f"event: error\ndata: {json.dumps({'message': str(e)})}\n\n"
 
@@ -1377,14 +1421,14 @@ async def api_papers_upload(files: list[UploadFile] = File(...)):
                     break
                 chunks.append(chunk)
             if total > MAX_BYTES:
-                result["error"] = f"file > {MAX_BYTES // 1024 // 1024} MB cap"
+                result["error"] = f"larger than {MAX_BYTES // 1024 // 1024} MB"
                 results.append(result); continue
             data = b"".join(chunks)
             if not data:
                 result["error"] = "empty file"
                 results.append(result); continue
             if not data.startswith(b"%PDF-"):
-                result["error"] = "not a valid PDF (missing %PDF- magic bytes)"
+                result["error"] = "not a PDF file"
                 results.append(result); continue
 
             # Sanitize filename: drop directory parts, ensure .pdf extension
@@ -1412,29 +1456,22 @@ async def api_papers_upload(files: list[UploadFile] = File(...)):
                 "ok": True,
                 "saved_as": dest.name,
                 "bytes": len(data),
-                "path": str(dest),
             })
         except Exception as e:
             result["error"] = str(e)
         results.append(result)
 
-    # Nudge the auto-index loop so the user doesn't wait the full poll interval.
-    # _ingest_state is just informational; the daemon will detect new files
-    # on its own. We update the message immediately so the UI status reflects it.
     if any(r["ok"] for r in results):
         _ingest_state["new_count"] = sum(1 for r in results if r["ok"])
-        _ingest_state["message"] = (
-            f"{_ingest_state['new_count']} new paper(s) just uploaded — "
-            f"auto-indexer will run shortly"
-        )
+        if not _ingest_state["running"]:
+            _ingest_state["message"] = "Upload received. Indexing starts now."
+        _index_wake.set()
 
     ok = sum(1 for r in results if r["ok"])
     return {
         "uploaded": ok,
         "failed": len(results) - ok,
         "results": results,
-        "papers_dir": str(PAPERS_PDF_DIR),
-        "auto_index_interval_seconds": INGEST_POLL_INTERVAL,
     }
 
 

@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 from jfr.web import rag_routes
 from jfr.web.templating import make_templates
 
-import cloud_ai  # Local_Rag/rag, placed on the path by rag_routes
+import ai_usage  # Local_Rag/rag, placed on the path by rag_routes
+import cloud_ai
 
 router = APIRouter()
 templates = make_templates()
@@ -73,6 +74,11 @@ def remove_provider(provider: str):
 @router.get("/api/settings/ai/providers/{provider}/models")
 def models(provider: str, kind: str = Query("chat")):
     return {"models": _call(cloud_ai.list_models, provider, kind)}
+
+
+@router.get("/api/settings/ai/usage")
+def usage(days: int = Query(30, ge=1, le=366)):
+    return ai_usage.summary(days)
 
 
 def _stored_vectors():

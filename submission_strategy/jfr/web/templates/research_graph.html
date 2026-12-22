@@ -2,7 +2,7 @@
 {% block title %}Knowledge graph{% endblock %}
 {% block heading %}Knowledge graph{% endblock %}
 {% block subtitle %}Follow connections between papers, methods, and findings{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/knowledge.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('knowledge.css') }}">{% endblock %}
 {% block header_actions %}<button class="toolbar-btn" id="kg-refresh">Refresh map</button>{% endblock %}
 {% block content %}
 <div id="kg-root">
@@ -56,4 +56,4 @@
   <section id="kg-reading-panel" role="tabpanel" aria-labelledby="kg-reading-tab" hidden><div class="kg-panel-intro"><h2>Papers that connect research areas</h2><p>These papers mention topics across several categories. Shared topics suggest a reading path; they do not establish an experimental relationship.</p></div><div id="kg-bridges" class="kg-insight-grid"></div><div class="kg-panel-intro"><h2>Combinations to investigate</h2><p>These topics appear separately but have no joint mentions in the indexed library. This indicates a coverage gap in your collection, not proof of a scientific research gap.</p></div><div id="kg-gaps" class="kg-insight-grid"></div></section>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/knowledge.js" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('knowledge.js') }}" defer></script>{% endblock %}

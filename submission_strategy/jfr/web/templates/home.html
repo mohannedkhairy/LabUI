@@ -6,7 +6,7 @@
   <a href="/research/upload" class="toolbar-btn">{{ module_icon('/research/upload', 14) }}Add papers</a>
   <a href="/write" class="toolbar-btn btn-signal">{{ module_icon('/write', 14) }}Open the bench</a>
 {% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/home.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('home.css') }}">{% endblock %}
 {% block content %}
 {% set first = d.active_subs[0] if d.active_subs else none %}
 <div class="home">

@@ -20,6 +20,9 @@ pymupdf>=1.24,<2
 pillow>=10
 apscheduler>=3.11,<4
 feedparser>=6
+# Word export of manuscripts
+python-docx>=1.1,<2
+markdown-it-py>=3
 # AI providers and web search
 anthropic>=2.25,<3
 ddgs>=9

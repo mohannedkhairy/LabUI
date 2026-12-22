@@ -1,6 +1,4 @@
 .ws-focus .module-bar { display:none; }
-.sidebar-api { font-size:11px; padding:5px; }
-.sidebar-api:hover { color:var(--signal-ink); }
 #status-footer .appear-pop { width:min(304px, calc(100vw - 28px)); }
 #sidebar-collapse { display:none; }
 @media (min-width:1024px) {

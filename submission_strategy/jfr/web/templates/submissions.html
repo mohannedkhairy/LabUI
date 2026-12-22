@@ -3,7 +3,7 @@
 {% block heading %}Submission workspace{% endblock %}
 {% block subtitle %}Follow each manuscript from the first draft to the published paper{% endblock %}
 {% block header_actions %}<a href="/publications" class="toolbar-btn">Published papers · {{ published_count }}</a>{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/submissions.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('submissions.css') }}">{% endblock %}
 {% block content %}
 {% from "_event_date.html" import event_date %}
 

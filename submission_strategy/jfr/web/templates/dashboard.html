@@ -8,7 +8,7 @@
   <a href="{{ workspace.primary.href }}" class="toolbar-btn btn-signal">{{ module_icon(workspace.primary.href, 14) }}{{ workspace.primary.label }}</a>
   {% endif %}
 {% endblock %}
-{% block head %}{% if workspace.id == 'research' %}<link rel="stylesheet" href="/static/scout.css">{% endif %}{% endblock %}
+{% block head %}{% if workspace.id == 'research' %}<link rel="stylesheet" href="{{ asset('scout.css') }}">{% endif %}{% endblock %}
 {% block content %}
 <div class="space-overview" data-space-overview="{{ workspace.id }}">
   {% if overview is not defined %}
@@ -20,4 +20,4 @@
   {% else %}{% include '_space_writing.html' %}{% endif %}
 </div>
 {% endblock %}
-{% block scripts %}{% if workspace.id == 'research' %}<script src="/static/scout.js" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{% if workspace.id == 'research' %}<script src="{{ asset('scout.js') }}" defer></script>{% endif %}{% endblock %}

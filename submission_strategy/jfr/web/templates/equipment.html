@@ -2,7 +2,7 @@
 {% block title %}Equipment inventory{% endblock %}
 {% block heading %}Equipment inventory{% endblock %}
 {% block subtitle %}Your instruments, service dates, and vendor history{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/equipment.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('equipment.css') }}">{% endblock %}
 {% block header_actions %}<a href="/equipment/new" class="toolbar-btn btn-signal">Add equipment</a>{% endblock %}
 {% block content %}
 <div class="eq-summary" aria-label="Inventory summary">

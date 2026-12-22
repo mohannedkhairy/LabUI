@@ -750,6 +750,24 @@ def _flatten_filelinks(text: str, titles_by_slug: dict[str, str]) -> str:
     return text
 
 
+def reference_text(c: dict) -> str:
+    """One numbered reference with whichever bibliographic details are known."""
+    def end(value) -> str:
+        value = str(value).strip()
+        return value if value.endswith((".", "?", "!")) else value + "."
+
+    parts = [end(c["authors"])] if c.get("authors") else []
+    parts.append(end(c.get("title") or c["paper_id"]))
+    volume = str(c.get("volume") or "") + (f"({c['issue']})" if c.get("issue") else "")
+    source = ", ".join(str(x) for x in (
+        f"*{c['journal']}*" if c.get("journal") else "", c.get("year") or "", volume, c.get("pages") or "") if x)
+    if source:
+        parts.append(end(source))
+    if c.get("doi"):
+        parts.append(f"DOI: {c['doi']}.")
+    return f"[{c['n']}] " + " ".join(parts)
+
+
 def render_export_md(conn: sqlite3.Connection, project_id: str) -> str:
     """Combined manuscript: title, files in order, then a numbered References
     section. `@paper-id` tokens become [n]."""
@@ -786,10 +804,8 @@ def render_export_md(conn: sqlite3.Connection, project_id: str) -> str:
         parts.append("## References")
         parts.append("")
         for c in citations:
-            authors = f"{c['authors']}. " if c.get("authors") else ""
-            year = f" {c['year']}." if c.get("year") else ""
-            doi = f" DOI: {c['doi']}." if c.get("doi") else ""
-            parts.append(f"[{c['n']}] {authors}{c.get('title') or c['paper_id']}.{year}{doi}")
+            # One paragraph each; a single line break would run them together.
+            parts += [reference_text(c), ""]
     return "\n".join(parts).rstrip() + "\n"
 
 

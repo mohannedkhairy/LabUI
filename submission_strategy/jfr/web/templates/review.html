@@ -4,7 +4,7 @@
 {% block subtitle %}Scroll through the same paper in two panes — annotate the text, cross-check figures, and keep page-linked notes{% endblock %}
 
 {% block head %}
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/web/pdf_viewer.css">
+<link rel="stylesheet" href="{{ asset('vendor/pdfjs/pdf_viewer.css') }}">
 <style>
 .textLayer { position:absolute; inset:0; overflow:hidden; line-height:1; text-align:left; }
 .textLayer span, .textLayer br {color:transparent; position:absolute; white-space:pre; cursor:text; transform-origin:0% 0%;}
@@ -165,6 +165,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-<script src="/static/review.js"></script>
+<script src="{{ asset('vendor/pdfjs/pdf.min.js') }}"></script>
+<script src="{{ asset('review.js') }}"></script>
 {% endblock %}

@@ -228,6 +228,8 @@ def run(limit: int | None = None) -> None:
     if limit:
         json_files = json_files[:limit]
 
+    import metadata_overrides
+    corrections = metadata_overrides.load(conn)
     seen_hashes: dict[str, str] = {}   # content_hash -> paper_id (first seen wins)
     skipped_dupes = 0
 
@@ -246,6 +248,8 @@ def run(limit: int | None = None) -> None:
         if not parsed.get('authors'):
             from ingest.metadata import verified_pdf_authors
             parsed['authors'] = verified_pdf_authors(parsed.get('source_pdf'), parsed.get('title', ''))
+        # The passages are embedded together with the title, so a correction comes first.
+        parsed.update(corrections.get(paper_id, {}))
 
         # Content-level dedup guard: never index two papers with identical body
         # text (the recurring "same paper, different filename" problem).
@@ -261,6 +265,7 @@ def run(limit: int | None = None) -> None:
         # a newly configured Mendeley library repair the cards on the next
         # indexing pass without rebuilding vectors.
         _insert_paper(conn, parsed)
+        metadata_overrides.apply(conn, paper_id, corrections)
         conn.commit()
         if is_new_paper:
             title = parsed.get("title", paper_id)
@@ -322,6 +327,10 @@ def run(limit: int | None = None) -> None:
     graph_conn.close()
     from ingest.metadata import reconcile_authors
     recovered = reconcile_authors(DB_PATH)
+    if corrections:
+        with sqlite3.connect(str(DB_PATH)) as conn:
+            metadata_overrides.apply(conn)
+        conn.close()
     if recovered:
         log.info('Recovered author bylines for %d papers', recovered)
     # Topic mapping uses the committed library and requires no GPU. An active

@@ -463,24 +463,10 @@
 <!-- CodeMirror 5 — modes and addons the page actually uses. The previous list
      pointed at mode/overlay (it lives under addon/) and omitted gfm, so the
      editor fell back to plain text with no placeholder. -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/mode/overlay.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/markdown/markdown.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/gfm/gfm.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/display/placeholder.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/continuelist.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/comment/comment.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
-<script src="/static/writing_citations.js?v=1"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/marked-katex-extension@5/lib/index.umd.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<link rel="stylesheet" href="{{ asset('vendor/codemirror/codemirror.css') }}">
+<script src="{{ asset('vendor/codemirror/codemirror.min.js') }}"></script>
+<script src="{{ asset('writing_citations.js') }}"></script>
+{% include "_markdown.html" %}
 <script>
 const PROJECT_ID = "{{ project_id }}";
 let project = null;
@@ -493,9 +479,6 @@ let saving = false;
 let autosaveTimer = null;
 let cm = null;
 let pickerOpen = null;
-
-marked.use({ gfm: true, breaks: false });
-if (window.markedKatex) { try { marked.use(markedKatex({ throwOnError: false, nonStandard: true })); } catch (e) {} }
 
 function escapeHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fileTitle(slug) { const f = (project?.files || []).find(x => x.slug === slug); return f ? f.title : slug; }
@@ -983,10 +966,10 @@ function updatePreview(force) {
   if (drawer !== 'preview' && !force) return;
   let html = renderWikilinks(renderCitations(src));
   try {
-    html = marked.parse(window.normalizeMath ? window.normalizeMath(html) : html);
+    html = marked.parse(normalizeMath(html), { breaks: false });
     html = renderPageBreaks(html);
     html = enhanceFigures(html);
-    if (window.DOMPurify) html = DOMPurify.sanitize(html, {USE_PROFILES: {html: true}});
+    html = sanitizeHtml(html);
   } catch (e) { html = `<pre>${escapeHtml(src)}</pre>`; }
   const refs = LabUICitations.unique(citeMap).map(c =>
     `<li>[${c.n}] ${escapeHtml(c.title || c.paper_id)}${c.authors ? ' — ' + escapeHtml(c.authors) : ''}${c.year ? ', ' + c.year : ''}. ` +

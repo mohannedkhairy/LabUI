@@ -1,0 +1,19 @@
+{
+  "name": "LabUI Research Workbench",
+  "short_name": "LabUI",
+  "id": "/dashboard",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4efe6",
+  "theme_color": "#f4efe6",
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Chat with papers", "url": "/research/chat" },
+    { "name": "Calendar", "url": "/plan" },
+    { "name": "Add papers", "url": "/research/upload" }
+  ]
+}

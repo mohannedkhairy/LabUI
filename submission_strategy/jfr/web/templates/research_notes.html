@@ -120,7 +120,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+{% include "_markdown.html" %}
 <style>
   .appearance-btn { background: transparent; color: var(--ink-muted); border: 1px solid var(--line); }
   .appearance-btn:hover { background: rgb(var(--c-brand-50)); }
@@ -151,8 +151,6 @@ let currentNoteFolder = null;
 let allNotes = [];
 let allFolders = [];
 let expandedFolders = new Set(JSON.parse(localStorage.getItem('labui-notes-expanded') || '[]'));
-let mdReady = false;
-try { marked.use({ gfm: true, breaks: true }); if (window.markedKatex) marked.use(markedKatex({ throwOnError: false })); mdReady = true; } catch (e) {}
 
 document.addEventListener('DOMContentLoaded', async () => {
   initAppearance();
@@ -371,7 +369,7 @@ function showReader(title, content) {
     metaEl.appendChild(a);
   }
   document.getElementById('reader-edit').textContent = 'Edit';
-  let html = mdReady ? marked.parse(window.normalizeMath ? window.normalizeMath(content) : content) : `<pre>${escapeHtml(content)}</pre>`;
+  let html = renderMarkdown(content);
   if (window.renderMentionsHtml) html = renderMentionsHtml(html);
   document.getElementById('reader-content').innerHTML = html;
 }

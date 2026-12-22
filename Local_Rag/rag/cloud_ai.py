@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 import numpy as np
 import requests
 
+import ai_usage
 from config import DATA_DIR, EMBED_DIM, EMBED_QUERY_INSTRUCTION
 from retrieval.remote import RemoteEncoder, RemoteModelError
 
@@ -362,11 +363,13 @@ def _compatible_messages(messages):
     return out
 
 
-def _compatible_chat(target, payload):
+def _compatible_chat(target, payload, name="background"):
     """Yield text, then ('done', reason), from an OpenAI-compatible service."""
     provider, base, key, model = target
     messages = _compatible_messages(payload["messages"])
     body = {"model": model, "messages": messages, "stream": True}
+    if provider != "custom":  # Other services may reject the option.
+        body["stream_options"] = {"include_usage": True}
     # Reasoning uses the same allowance as the answer, so the small limits
     # chosen for local models would cut answers short.
     if provider == "openai":
@@ -398,7 +401,7 @@ def _compatible_chat(target, payload):
         body.pop("response_format")
         body.pop("enable_thinking", None)
         response = _send(provider, "POST", base + "/chat/completions", key, body=body, stream=True)
-    reason = None
+    reason, used = None, {}
     with response:
         try:
             for raw in response.iter_lines():
@@ -412,6 +415,7 @@ def _compatible_chat(target, payload):
                 if event.get("error"):
                     code = event["error"].get("code") if isinstance(event["error"], dict) else None
                     raise _error(provider, code if isinstance(code, int) else 502)
+                used = event.get("usage") or used
                 for choice in (event.get("choices") or [])[:1]:
                     text = (choice.get("delta") or {}).get("content")
                     if text:
@@ -421,6 +425,7 @@ def _compatible_chat(target, payload):
             raise
         except (requests.RequestException, ValueError, AttributeError, TypeError):
             raise CloudAIError(f"The answer from {PROVIDERS[provider]['label']} was interrupted.") from None
+    ai_usage.record(provider, model, name, used.get("prompt_tokens"), used.get("completion_tokens"), used.get("cost"))
     if reason is None:
         raise CloudAIError(f"The answer from {PROVIDERS[provider]['label']} was interrupted.")
     if reason == "content_filter":
@@ -471,6 +476,9 @@ def _anthropic_chat(target, payload, name):
         raise _anthropic_failure(exc) from None
     except ValueError:
         raise CloudAIError("The answer from Anthropic was interrupted.") from None
+    used = final.usage
+    ai_usage.record(provider, model, name, used.input_tokens + (used.cache_read_input_tokens or 0) +
+                    (used.cache_creation_input_tokens or 0), used.output_tokens)
     if final.stop_reason == "refusal":
         raise CloudAIError("The provider declined to answer this request.")
     if final.stop_reason == "schema_enforcement_failed":
@@ -519,7 +527,7 @@ def post_chat(base_url, payload, *, stream=False, timeout=300, role="background"
         kwargs = {"stream": True} if stream else {}
         return requests.post(base_url.rstrip("/") + "/api/chat", json=payload, timeout=timeout, **kwargs)
     target = _target(role, payload.get("model") if role == "chat" else None)
-    chat = _anthropic_chat(target, payload, role) if target[0] == "anthropic" else _compatible_chat(target, payload)
+    chat = _anthropic_chat(target, payload, role) if target[0] == "anthropic" else _compatible_chat(target, payload, role)
     return _ChatResponse(chat, target[3])
 
 
@@ -563,6 +571,9 @@ class CloudEncoder(RemoteEncoder):
             body.pop("dimensions")
             response = _send(self.provider, "POST", self.base_url + path, self.key, body=body, timeout=timeout)
         value = _json(self.provider, response)
+        used = value.get("usage") or {}
+        ai_usage.record(self.provider, self.model, "embedding", used.get("prompt_tokens") or used.get("total_tokens"),
+                        cost=used.get("cost"))
         for item in value.get("data") or []:
             vector = item.get("embedding") if isinstance(item, dict) else None
             if not isinstance(vector, list) or len(vector) == self.dimensions:
@@ -597,6 +608,8 @@ class CloudReranker:
         value = _json(self.provider, _send(self.provider, "POST", url, self.key, timeout=(5, 30), body={
             "model": self.model, "query": pairs[0][0], "documents": [text for _, text in pairs],
             "top_n": len(pairs)}))
+        used = value.get("usage") or {}
+        ai_usage.record(self.provider, self.model, "rerank", used.get("total_tokens"), cost=used.get("cost"))
         scores = np.full(len(pairs), -np.inf, dtype=np.float32)
         try:
             for item in value["results"]:

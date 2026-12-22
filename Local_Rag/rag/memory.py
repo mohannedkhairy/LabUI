@@ -252,6 +252,23 @@ def add_turn(
     return turn_id
 
 
+def drop_last_exchange(session_id: str) -> str | None:
+    """Remove the latest question and its answer, so it can be asked again."""
+    conn = _open_db()
+    try:
+        row = conn.execute("SELECT turn_index, content FROM turns WHERE session_id=? AND role='user' "
+                           "ORDER BY turn_index DESC LIMIT 1", (session_id,)).fetchone()
+        if not row:
+            return None
+        gone = conn.execute("DELETE FROM turns WHERE session_id=? AND turn_index>=?",
+                            (session_id, row["turn_index"])).rowcount
+        conn.execute("UPDATE sessions SET turn_count=MAX(turn_count-?,0) WHERE session_id=?", (gone, session_id))
+        conn.commit()
+        return row["content"]
+    finally:
+        conn.close()
+
+
 def delete_session(session_id: str) -> None:
     conn = _open_db()
     conn.execute("DELETE FROM turns WHERE session_id=?", (session_id,))

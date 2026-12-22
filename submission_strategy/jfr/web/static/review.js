@@ -115,4 +115,4 @@ $('exportBtn').onclick=async()=>{try{await saveAll();if(!currentPid)return;const
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{color=b.dataset.color;document.querySelectorAll('[data-color]').forEach(x=>x.classList.toggle('active',x===b));});
 document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();}});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
-if(typeof pdfjsLib!=='undefined'){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';setTool('read');const seed=$('paperIdSeed')?.value;if(seed)openPaper(seed);}else{$('statusPill').textContent='PDF viewer unavailable — reload to retry';}
+if(typeof pdfjsLib!=='undefined'){pdfjsLib.GlobalWorkerOptions.workerSrc='/static/vendor/pdfjs/pdf.worker.min.js';setTool('read');const seed=$('paperIdSeed')?.value;if(seed)openPaper(seed);}else{$('statusPill').textContent='PDF viewer unavailable — reload to retry';}
