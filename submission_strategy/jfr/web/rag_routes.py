@@ -1259,6 +1259,7 @@ def api_paper_summarize(id: str = Query(""), force: bool = Query(False)):
 _summary_state: dict = {"running": False, "message": "Idle", "done": 0, "total": 0}
 _summary_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="summarize")
 _summary_build_lock = threading.Lock()
+_summary_stop = threading.Event()
 
 
 def _run_summary_build(force: bool = False) -> None:
@@ -1266,6 +1267,7 @@ def _run_summary_build(force: bool = False) -> None:
         return
     conn = None
     try:
+        _summary_stop.clear()
         _summary_state.update(generated=0, skipped=0, failed=0, done=0, total=0)
         if not DB_PATH.exists():
             _summary_state.update({"running": False, "message": "No index yet"})
@@ -1283,7 +1285,7 @@ def _run_summary_build(force: bool = False) -> None:
         if not ids:
             conn.close()
             _summary_state.update({"running": False, "done": 0, "total": 0,
-                                   "message": "All papers already summarized ✓"})
+                                   "message": "Every paper has a summary"})
             return
 
         if not resolve_gen_model():
@@ -1293,9 +1295,11 @@ def _run_summary_build(force: bool = False) -> None:
 
         _summary_state.update({"running": True, "total": len(ids), "done": 0,
                                "generated": 0, "skipped": 0, "failed": 0,
-                               "message": f"Summarizing {len(ids)} paper(s)…"})
+                               "message": f"0 of {len(ids)} done"})
         done = 0
         for pid in ids:
+            if _summary_stop.is_set():
+                break
             try:
                 summary = summarize_paper(conn, pid, force=force)
                 key = 'generated' if summary else 'skipped'
@@ -1305,9 +1309,12 @@ def _run_summary_build(force: bool = False) -> None:
                 _summary_state['failed'] += 1
                 print(f"[summary] failed for {pid}: {e}")
             done += 1
-            _summary_state.update({"done": done, "message": f"Checked {done}/{len(ids)}: {_summary_state['generated']} generated, {_summary_state['skipped']} skipped, {_summary_state['failed']} failed"})
+            _summary_state.update({"done": done, "message": f"{done} of {len(ids)} done"})
         conn.close()
-        _summary_state.update({"running": False, "message": f"Last run: {_summary_state['generated']} generated, {_summary_state['skipped']} skipped, {_summary_state['failed']} failed"})
+        _summary_state.update({"running": False, "message": ("Stopped. " if _summary_stop.is_set() else "")
+                               + ", ".join(f"{_summary_state[key]} {word}" for key, word in
+                                           (("generated", "written"), ("skipped", "without enough text"), ("failed", "failed"))
+                                           if _summary_state[key] or key == "generated")})
     except Exception as e:
         _summary_state.update({"running": False, "message": f"Summary build error: {e}"})
     finally:
@@ -1335,12 +1342,19 @@ def api_summaries_status():
     return state
 
 
+@router.post("/summaries/build/stop")
+def api_summaries_stop():
+    """The summary being written is finished and kept; no other is started."""
+    _summary_stop.set()
+    return {"status": "stopping" if _summary_state.get("running") else "idle"}
+
+
 @router.post("/summaries/build")
 def api_summaries_build(force: bool = Query(False)):
     """Generate summaries for all papers that lack one (or all, with force=true)."""
     if _summary_state.get("running"):
         raise HTTPException(409, "Summary build already running; wait for it to finish")
-    _summary_state.update(running=True, message='Summary build queued…')
+    _summary_state.update(running=True, message='Starting…')
     _summary_executor.submit(_run_summary_build, force)
     return {"status": "started"}
 
@@ -2158,24 +2172,19 @@ def _trigger_ingest_once(force: bool = False) -> None:
             return
 
         _ingest_state.update({"running": True, "new_count": len(new_ids), "last_returncode": None,
-                              "message": f"Manually indexing {len(new_ids)} new paper(s)…"})
-
-        def _tail(out: str, err: str, n: int = 180) -> str:
-            body = (err.strip() or out.strip() or "").splitlines()
-            body = [ln for ln in body if ln.strip()]
-            return (" │ ".join(body[-3:]) or "(no output)")[-n:]
+                              "message": f"Indexing {len(new_ids)} new paper{'' if len(new_ids) == 1 else 's'}…"})
 
         r1 = subprocess.run([sys.executable, "-m", "ingest.parse_pdfs"],
                             capture_output=True, text=True, cwd=str(RAG_ROOT))
         if r1.returncode != 0:
             _ingest_state.update({"running": False, "last_returncode": r1.returncode,
-                                  "message": f"parse_pdfs failed (exit {r1.returncode}): {_tail(r1.stdout, r1.stderr)}"})
+                                  "message": f"Reading the PDFs failed: {_run_failure(r1)}"})
             return
         r2 = subprocess.run([sys.executable, "-m", "ingest.build_index"],
                             capture_output=True, text=True, cwd=str(RAG_ROOT))
         if r2.returncode != 0:
             _ingest_state.update({"running": False, "last_returncode": r2.returncode,
-                                  "message": f"build_index failed (exit {r2.returncode}): {_tail(r2.stdout, r2.stderr)}"})
+                                  "message": f"Indexing stopped: {_run_failure(r2)}"})
             return
         _ingest_state.update({"running": False, "last_returncode": 0,
                               "message": _indexed_message(new_ids)})
@@ -2196,7 +2205,7 @@ def api_ingest_run(force: bool = False):
         raise HTTPException(503, str(exc)) from exc
     if _ingest_state.get("running"):
         raise HTTPException(409, "Indexer already running; wait for it to finish")
-    _ingest_state.update(running=True, last_returncode=None, message='Index run queued…')
+    _ingest_state.update(running=True, last_returncode=None, message='Starting…')
     _ingest_trigger_executor.submit(_trigger_ingest_once, force=force)
     return {"status": "started"}
 
@@ -2310,6 +2319,29 @@ def api_session_rename(session_id: str, body: SessionRename):
 @router.get("/memory")
 def api_memory_list():
     return _mem.get_all_memories(limit=200)
+
+
+class MemoryNew(BaseModel):
+    content: str
+    memory_type: str = "finding"
+
+
+MEMORY_TYPES = ("finding", "hypothesis", "insight", "question")
+
+
+@router.post("/memory", status_code=201)
+def api_memory_add(body: MemoryNew):
+    """The owner's own finding. Chats use it like those taken from answers."""
+    content = " ".join(body.content.split())
+    if not content or len(content) > 2000 or body.memory_type not in MEMORY_TYPES:
+        raise HTTPException(422, "Write a finding of at most 2,000 characters.")
+    if _mem.known_memory(content):
+        raise HTTPException(409, "This is already in your research memory.")
+    try:
+        vector = _query_vector(content, [])
+    except Exception:   # Keyword search still finds it.
+        vector = None
+    return {"memory_id": _mem.save_memory(content, vector, memory_type=body.memory_type, importance=0.8)}
 
 
 @router.delete("/memory/{memory_id}")

@@ -1,301 +1,74 @@
 {% extends "base.html" %}
-{% block title %}Research Lab{% endblock %}
-{% block heading %}Research Lab — Literature + Publications{% endblock %}
-{% block header_actions %}
-  <a href="/manuscripts/new" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg">+ Add Manuscript</a>
+{% block title %}Manuscript evidence{% endblock %}
+{% block heading %}Manuscript evidence{% endblock %}
+{% block subtitle %}Link papers from your library to the manuscript that uses them{% endblock %}
+{% block header_actions %}{% if selected_ms %}<a href="/manuscripts/{{ selected_ms }}/edit" class="toolbar-btn">Open manuscript</a><a href="/recommend?ms={{ selected_ms }}" class="toolbar-btn">Find a journal</a>{% endif %}{% endblock %}
+{% block head %}
+<style>
+  .ev { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .ev-pick { max-width: 640px; margin-bottom: 16px; }
+  .ev-row { display: flex; align-items: flex-start; gap: 14px; padding: 12px 18px; border-top: 1px solid var(--line); }
+  .ev-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ev-row strong { font-size: 13.5px; font-weight: 600; }
+  .ev-row p { margin-top: 3px; font-size: 12px; line-height: 1.5; color: var(--ink-muted); }
+  .ev h2 { padding: 14px 18px; font: 400 17px var(--font-display); }
+  .ev form { display: flex; gap: 8px; padding: 0 18px 14px; }
+  .ev form input { min-width: 0; }
+  @media (max-width: 1023px) { .ev { grid-template-columns: minmax(0, 1fr); } }
+</style>
 {% endblock %}
-
 {% block content %}
-<!-- Layout: 3-column grid -->
-<div class="grid grid-cols-12 gap-6">
-  
-  <!-- Left: Manuscript selector + RAG search -->
-  <div class="col-span-12 lg:col-span-4 space-y-6">
-    
-    <!-- Manuscript selector -->
-    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
-      <h3 class="font-semibold text-gray-700 mb-3">Current Manuscript</h3>
-      {% if selected_ms %}
-        <div class="bg-indigo-50 border border-indigo-200 rounded-lg p-4 mb-4">
-          <div class="text-sm font-medium text-indigo-900">{{ selected_ms }}</div>
-          <div class="text-xs text-indigo-600 mt-1">Active research focus</div>
-        </div>
-      {% endif %}
-      
-      <div class="space-y-2">
-        {% for ms in manuscripts[:10] %}
-          <a href="/lab?ms={{ ms.id }}" 
-             class="block p-3 rounded-lg border {% if ms.id == selected_ms %}bg-indigo-50 border-indigo-200 text-indigo-700{% else %}border-gray-200 hover:bg-gray-50{% endif %} transition">
-            <div class="text-sm font-medium truncate">{{ ms.title[:60] }}</div>
-            <div class="text-xs text-gray-400">{{ ms.id }}</div>
-          </a>
-        {% endfor %}
-      </div>
-    </div>
-    
-    <!-- RAG Search -->
-    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
-      <h3 class="font-semibold text-gray-700 mb-3">Literature Search</h3>
-      <form class="flex gap-2 mb-4" onsubmit="event.preventDefault(); doRagSearch();">
-        <input type="text" 
-               id="search-query"
-               placeholder="Search papers..." 
-               class="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-300 focus:border-indigo-300">
-        <button type="button" 
-                onclick="doRagSearch()"
-                class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm rounded-lg transition">
-          Search
-        </button>
-      </form>
-      
-      <!-- Search results -->
-      <div id="rag-results" class="space-y-2 max-h-96 overflow-y-auto" aria-live="polite">
-        <div class="text-sm text-gray-400 italic p-4">
-          Enter a query to search your paper collection...
-        </div>
-      </div>
-    </div>
-    
-    <!-- Stats -->
-    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
-      <h3 class="font-semibold text-gray-700 mb-3">Lab Statistics</h3>
-      <div class="grid grid-cols-2 gap-4 text-center">
-        <div class="p-3 bg-gray-50 rounded-lg">
-          <div class="text-2xl font-bold text-indigo-600">{{ stats.manuscripts | default(0) }}</div>
-          <div class="text-xs text-gray-500">Manuscripts</div>
-        </div>
-        <div class="p-3 bg-gray-50 rounded-lg">
-          <div class="text-2xl font-bold text-blue-600">{{ stats.rag.papers_indexed if stats.rag else 0 }}</div>
-          <div class="text-xs text-gray-500">Papers Indexed</div>
-        </div>
-        <div class="p-3 bg-gray-50 rounded-lg">
-          <div class="text-2xl font-bold text-green-600">{{ stats.rag.chunks_indexed if stats.rag else 0 }}</div>
-          <div class="text-xs text-gray-500">Chunks Indexed</div>
-        </div>
-        <div class="p-3 bg-gray-50 rounded-lg">
-          <div class="text-2xl font-bold text-purple-600">{{ stats.rag.total_memories if stats.rag else 0 }}</div>
-          <div class="text-xs text-gray-500">Memories</div>
-        </div>
-      </div>
-    </div>
-  </div>
-  
-  <!-- Right: Manuscript details + Linked papers -->
-  <div class="col-span-12 lg:col-span-8 space-y-6">
-    
-    <!-- Manuscript details (shown when ms_id selected) -->
-    {% if selected_ms %}
-    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
-      <div class="flex flex-col sm:flex-row justify-between items-start gap-4 mb-4">
-        <div>
-          <h3 class="text-xl font-bold text-gray-800">{{ selected_manuscript.title }}</h3>
-          <div class="text-sm text-gray-500">{{ selected_ms }}</div>
-        </div>
-        <div class="flex gap-2 flex-wrap">
-          <a href="/manuscripts/{{ selected_ms }}/edit" class="px-3 py-1 text-xs bg-gray-100 hover:bg-gray-200 rounded-lg transition">Edit</a>
-          <a href="/recommend?ms={{ selected_ms }}" class="px-3 py-1 text-xs bg-indigo-100 hover:bg-indigo-200 text-indigo-700 rounded-lg transition">Journal Recs</a>
-          <a href="/submissions?ms={{ selected_ms }}" class="px-3 py-1 text-xs bg-green-100 hover:bg-green-200 text-green-700 rounded-lg transition">Submissions</a>
-        </div>
-      </div>
-      
-      <!-- Abstract preview -->
-      <div class="p-3 bg-gray-50 rounded-lg text-sm text-gray-600 mb-4">
-        <div class="font-medium mb-1">Abstract:</div>
-        <p class="text-xs leading-relaxed">{{ selected_manuscript.abstract[:500] }}{% if selected_manuscript.abstract|length > 500 %}...{% endif %}</p>
-      </div>
-      
-      <!-- Quick actions -->
-      <div class="flex gap-2 flex-wrap">
-        <button onclick="linkPaper('{{ selected_ms }}')" class="px-3 py-1 text-xs bg-yellow-100 hover:bg-yellow-200 text-yellow-700 rounded-lg transition">
-          + Link Paper
-        </button>
-        <button onclick="searchForRelated('{{ selected_ms }}')" class="px-3 py-1 text-xs bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg transition">
-          Find Related Papers
-        </button>
-      </div>
-    </div>
-    
-    <!-- Linked papers section -->
-    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
-      <h3 class="font-semibold text-gray-700 mb-3">Linked Papers to Your Work</h3>
-      <div id="linked-papers">
-        <div class="text-sm text-gray-400 italic p-4">
-          Click "+ Link Paper" to connect papers from your research collection to this manuscript.
-        </div>
-      </div>
-    </div>
-    {% else %}
-    <!-- Empty state when no manuscript selected -->
-    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-12 text-center">
-      <div class="text-4xl mb-4">🔬</div>
-      <h3 class="text-xl font-semibold text-gray-700 mb-2">Welcome to Your Research Lab</h3>
-      <p class="text-gray-500 mb-6">
-        Select a manuscript to view its context, search literature, and link papers.
-      </p>
-      <a href="/manuscripts" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition">
-        View Manuscripts →
-      </a>
-    </div>
-    {% endif %}
-    
-  </div>
+{% if manuscripts %}
+<label class="form-field ev-pick"><span>Manuscript</span><select class="field" onchange="location.href = '/lab' + (this.value ? '?ms=' + encodeURIComponent(this.value) : '')"><option value="">Choose a manuscript</option>{% for ms in manuscripts %}<option value="{{ ms.id }}" {{ 'selected' if ms.id == selected_ms }}>{{ ms.title }}</option>{% endfor %}</select></label>
+{% else %}<div class="tile empty-state"><h2>No manuscripts yet</h2><p>Papers are linked to a manuscript.</p><a class="toolbar-btn btn-signal" href="/manuscripts/new">New manuscript</a></div>{% endif %}
+{% if selected_ms %}
+<div class="ev">
+  <section class="tile tile-flush"><h2>Linked papers</h2><div id="linked-papers"></div></section>
+  <section class="tile tile-flush"><h2>Find papers to link</h2>
+    <form id="ev-search"><input type="search" class="field" id="search-query" aria-label="Search your papers" placeholder="Search your papers" value="{{ ((selected_manuscript.title or '') ~ ' ' ~ (selected_manuscript.principal_claim or ''))[:500] }}"><button class="toolbar-btn btn-signal">Search</button></form>
+    <div id="rag-results" aria-live="polite"></div></section>
 </div>
-
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if selected_ms %}{% include "_markdown.html" %}{% include "_paper_sheet.html" %}
 <script>
-const selectedManuscriptId = {{ selected_ms|tojson }};
-const selectedManuscript = {{ selected_manuscript|tojson }};
-let linkedPaperIds = new Set();
-
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-}
-
-function resultCard(result) {
-  const title = result.title || result.paper_id || "Untitled paper";
-  const authors = Array.isArray(result.authors)
-    ? result.authors.join(", ")
-    : (result.authors || "");
-  const meta = [authors, result.year].filter(Boolean).join(" · ");
-  const text = (result.text || result.snippet || "").slice(0, 260);
-  const linkButton = selectedManuscriptId && result.paper_id
-    ? `<button type="button" data-paper-id="${escapeHtml(result.paper_id)}" class="link-paper px-2 py-1 text-xs bg-yellow-100 hover:bg-yellow-200 text-yellow-800 rounded">Link</button>`
-    : "";
-  return `
-    <article class="p-3 border border-gray-200 rounded-lg bg-white">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <div class="text-sm font-medium text-gray-800">${escapeHtml(title)}</div>
-          <div class="text-xs text-gray-500 mt-1">${escapeHtml(meta)}</div>
-        </div>
-        ${linkButton}
-      </div>
-      ${text ? `<p class="text-xs text-gray-600 leading-relaxed mt-2">${escapeHtml(text)}${text.length === 260 ? "..." : ""}</p>` : ""}
-    </article>`;
-}
-
-function syncLinkButtons() {
-  document.querySelectorAll(".link-paper").forEach(button => {
-    const isLinked = linkedPaperIds.has(button.dataset.paperId);
-    button.disabled = isLinked;
-    button.textContent = isLinked ? "Linked" : "Link";
-  });
-}
-
-async function doRagSearch(queryOverride = "") {
-  const input = document.getElementById("search-query");
-  const resultsNode = document.getElementById("rag-results");
-  const query = (queryOverride || input.value).trim();
-  if (!query) {
-    resultsNode.innerHTML = '<div class="text-sm text-amber-700 p-3 bg-amber-50 rounded-lg">Enter a search query first.</div>';
-    input.focus();
-    return;
+(() => {
+  const { el, api, toast } = labui, id = {{ selected_ms | tojson }};
+  const byId = x => document.getElementById(x), report = e => toast(e.message, { kind: 'error' });
+  const empty = text => el('p', { className: 'ev-row help-text', textContent: text });
+  let linked = new Set(), found = [];
+  const row = (paper, title, lines, button) => el('article', { className: 'ev-row' }, el('div', {}, el('button', { type: 'button', style: 'text-align:left', onclick: () => labuiPaper.open(paper) }, el('strong', { textContent: title })), ...lines.filter(Boolean).map(t => el('p', { textContent: t }))), button);
+  async function links() {
+    let data;
+    try { data = await api('/api/rag/links/' + encodeURIComponent(id)); } catch (e) { report(e); return; }
+    const list = data.links || [];
+    linked = new Set(list.map(l => l.rag_paper_id));
+    byId('linked-papers').replaceChildren(...(list.length ? list.map(l => row(l.rag_paper_id, l.title || l.rag_paper_id, [[l.authors, l.year, l.link_type].filter(Boolean).join(' · '), l.note], el('button', { type: 'button', className: 'toolbar-btn', textContent: 'Unlink', onclick: async () => { try { await api('/api/rag/links/' + encodeURIComponent(l.id), undefined, 'DELETE'); await links(); } catch (e) { report(e); } } }))) : [empty('No paper is linked yet.')]));
+    results();
   }
-
-  input.value = query;
-  resultsNode.innerHTML = '<div class="text-sm text-gray-500 p-4">Searching your paper collection...</div>';
-  try {
-    const response = await fetch("/api/rag/search", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({query, top_k: 10}),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "Search failed");
-    resultsNode.innerHTML = data.results?.length
-      ? data.results.map(resultCard).join("")
-      : '<div class="text-sm text-gray-500 p-4">No matching papers found.</div>';
-    syncLinkButtons();
-  } catch (error) {
-    resultsNode.innerHTML = `<div class="text-sm text-red-700 p-3 bg-red-50 rounded-lg">${escapeHtml(error.message)}</div>`;
+  function results() {
+    byId('rag-results').replaceChildren(...(found.length ? found.map(r => {
+      const has = linked.has(r.paper_id);
+      return row(r.paper_id, r.title || r.paper_id, [[r.authors, r.year].filter(Boolean).join(' · '), (r.text || '').slice(0, 220) + ((r.text || '').length > 220 ? '…' : '')], el('button', { type: 'button', className: 'toolbar-btn', disabled: has, textContent: has ? 'Linked' : 'Link', onclick: async e => {
+        e.target.disabled = true;
+        const body = new URLSearchParams({ ms_id: id, paper_id: r.paper_id, link_type: 'related', note: '' });
+        try { const response = await fetch('/api/rag/links', { method: 'POST', body }), data = await response.json(); if (!data.success) throw new Error(data.error || 'The link was not saved.'); await links(); } catch (error) { e.target.disabled = false; report(error); }
+      } }));
+    }) : [empty('Search for a topic, method or author.')]));
   }
-}
-
-async function loadLinkedPapers() {
-  if (!selectedManuscriptId) return;
-  const node = document.getElementById("linked-papers");
-  try {
-    const response = await fetch(`/api/rag/links/${encodeURIComponent(selectedManuscriptId)}`);
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "Could not load links");
-    linkedPaperIds = new Set((data.links || []).map(link => link.rag_paper_id));
-    node.innerHTML = data.links?.length
-      ? data.links.map(link => `
-          <article class="flex items-start justify-between gap-4 py-3 border-b border-gray-100 last:border-0">
-            <div class="min-w-0">
-              <div class="text-sm font-medium text-gray-800">${escapeHtml(link.title)}</div>
-              <div class="text-xs text-gray-500 mt-1">${escapeHtml([link.authors, link.year, link.link_type].filter(Boolean).join(" · "))}</div>
-              ${link.note ? `<div class="text-xs text-gray-600 mt-1">${escapeHtml(link.note)}</div>` : ""}
-            </div>
-            <button type="button" data-link-id="${escapeHtml(link.id)}" class="delete-link text-xs text-red-600 hover:text-red-800">Remove</button>
-          </article>`).join("")
-      : '<div class="text-sm text-gray-400 italic p-4">No papers linked yet. Search the library and choose Link.</div>';
-    syncLinkButtons();
-  } catch (error) {
-    node.innerHTML = `<div class="text-sm text-red-700 p-3 bg-red-50 rounded-lg">${escapeHtml(error.message)}</div>`;
+  async function search() {
+    const query = byId('search-query').value.trim();
+    if (!query) return;
+    try {
+      const data = await api('/api/rag/search', { query, top_k: 20 }), seen = new Set();
+      found = data.results.filter(r => !seen.has(r.paper_id) && seen.add(r.paper_id));   // one row per paper
+      results();
+      if (!found.length) byId('rag-results').replaceChildren(empty('No matching paper.'));
+    } catch (e) { report(e); }
   }
-}
-
-async function addPaperLink(paperId) {
-  const body = new URLSearchParams({
-    ms_id: selectedManuscriptId,
-    paper_id: paperId,
-    link_type: "related",
-    note: "Linked from Research Lab search",
-  });
-  const response = await fetch("/api/rag/links", {method: "POST", body});
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.detail || "Could not link paper");
-  await loadLinkedPapers();
-}
-
-function linkPaper() {
-  const input = document.getElementById("search-query");
-  input.focus();
-  input.scrollIntoView({behavior: "smooth", block: "center"});
-}
-
-function searchForRelated() {
-  if (!selectedManuscript) return;
-  const query = [selectedManuscript.title, selectedManuscript.principal_claim]
-    .filter(Boolean).join(" ").slice(0, 500);
-  doRagSearch(query);
-}
-
-document.getElementById("rag-results").addEventListener("click", async event => {
-  const button = event.target.closest(".link-paper");
-  if (!button) return;
-  button.disabled = true;
-  button.textContent = "Linking...";
-  try {
-    await addPaperLink(button.dataset.paperId);
-    button.textContent = "Linked";
-  } catch (error) {
-    button.disabled = false;
-    button.textContent = "Retry";
-    alert(error.message);
-  }
-});
-
-document.getElementById("linked-papers")?.addEventListener("click", async event => {
-  const button = event.target.closest(".delete-link");
-  if (!button) return;
-  button.disabled = true;
-  try {
-    const response = await fetch(`/api/rag/links/${encodeURIComponent(button.dataset.linkId)}`, {method: "DELETE"});
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "Could not remove link");
-    await loadLinkedPapers();
-  } catch (error) {
-    button.disabled = false;
-    alert(error.message);
-  }
-});
-
-loadLinkedPapers();
-</script>
+  byId('ev-search').onsubmit = e => { e.preventDefault(); search(); };
+  links().then(search);
+})();
+</script>{% endif %}
 {% endblock %}

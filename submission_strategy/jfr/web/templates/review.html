@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Paper review{% endblock %}
 {% block heading %}Paper review{% endblock %}
-{% block subtitle %}Scroll through the same paper in two panes — annotate the text, cross-check figures, and keep page-linked notes{% endblock %}
+{% block subtitle %}The same paper in two panes, with marks and notes tied to its pages{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="{{ asset('vendor/pdfjs/pdf_viewer.css') }}">
@@ -11,14 +11,18 @@
 .textLayer ::selection { background:rgba(75,150,250,.35); }
 .figure-preview {max-width:100%;max-height:160px;display:block;margin:.5rem 0;background:white;}
 .review-grid .pane { min-height:0; }
-@media(max-width:1100px){.review-grid {grid-template-columns:1fr 1fr;height:auto}.review-grid>.pane:last-child{grid-column:1/-1;max-height:450px}.pane-viewer{height:60vh;flex:none}}
+@media(max-width:1100px){.review-grid {grid-template-columns:1fr 1fr;height:auto}.review-grid>.pane:last-child{grid-column:1/-1;max-height:450px}.pane-viewer{height:62vh;flex:none}}
 @media(max-width:650px){.review-grid{grid-template-columns:1fr}.review-grid>.pane:last-child{grid-column:auto}}
-    .review-grid { display: grid; grid-template-columns: 1fr 1fr minmax(300px, 360px); height: calc(100vh - 11rem); gap: .5rem; }
+    .review-grid { display: grid; grid-template-columns: 1fr 1fr minmax(300px, 360px); height: calc(100vh - 14rem); min-height: 460px; gap: 12px; }
     .pane { display: flex; flex-direction: column; min-width: 0; }
-    .pane-head { display: flex; align-items: center; gap: .4rem; padding: .35rem .5rem; border-bottom: 1px solid var(--ink-200, #e5e7eb);
+    #noteForm { padding: 10px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 8px; }
+    #noteForm[hidden] { display: none; }
+    .note-card, .mark-card { background: var(--surface); }
+    button.note-card { width: 100%; }
+    .pane-head { display: flex; align-items: center; gap: .4rem; padding: .35rem .5rem; border-bottom: 1px solid var(--line);
                flex-wrap: wrap; font-size: 12px; }
-    .pane-title { font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-muted, #6b7280); margin-right: auto; }
-    .pane-viewer { flex: 1; overflow: auto; background: var(--ink-100, #f3f4f6); padding: .75rem; text-align: center; }
+    .pane-title { font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-muted); margin-right: auto; }
+    .pane-viewer { flex: 1; overflow: auto; background: var(--sunken); padding: .75rem; text-align: center; }
     .page-wrap { position: relative; display: inline-block; line-height: 0; margin: 0 auto; box-shadow: 0 4px 18px -6px rgba(0,0,0,.25); }
     .page-wrap canvas { display: block; }
     .continuous-page { display:block; margin:0 auto 16px; background:white; }
@@ -27,29 +31,31 @@
     .mark-rect { cursor: pointer; }
     .mark-rect.highlight { fill: rgba(244,215,94,.42); }
     .mark-rect.note { fill: rgba(14,124,110,.20); }
-    .toolbar-btn { padding: .25rem .5rem; border-radius: 6px; background: var(--ink-100, #f3f4f6); border: none; cursor: pointer; font-size: 12px; }
-    .toolbar-btn:hover { filter: brightness(.96); }
-    .toolbar-btn.active { background: var(--ink-800, #1f2937); color: #fff; }
-    .swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--ink-300,#9ca3af); cursor: pointer; display: inline-block; }
-    .swatch.active { outline: 2px solid var(--ink-800,#1f2937); outline-offset: 1px; }
-    .note-card { border: 1px solid var(--ink-200,#e5e7eb); border-radius: 8px; padding: .5rem; margin-bottom: .5rem; cursor: pointer; }
-    .note-card:hover { border-color: var(--ink-400,#9ca3af); }
-    .note-card .pg { font-size: 10px; font-family: ui-monospace,monospace; color: var(--ink-400,#9ca3af); }
+    .review .toolbar-btn { padding: 5px 9px; font-size: 12px; }
+    .review .toolbar-btn.active { border-color: var(--signal); background: var(--signal-wash); color: var(--signal-ink); }
+    .review .field { width: auto; padding: 5px 8px; font-size: 12.5px; }
+    .review input[type=number] { width: 58px; }
+    .review-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-bottom: 12px; }
+    .review-bar #paperInput { flex: 0 1 320px; min-width: 150px; }
+    .sep { width: 1px; height: 18px; background: var(--line-firm); }
+    .swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line-firm); cursor: pointer; display: inline-block; }
+    .swatch.active { outline: 2px solid var(--signal); outline-offset: 1px; }
+    .note-card { border: 1px solid var(--line); border-radius: 8px; padding: .5rem; margin-bottom: .5rem; cursor: pointer; }
+    .note-card:hover { border-color: var(--ink-faint); }
+    .note-card .pg { font-size: 10px; font-family: ui-monospace,monospace; color: var(--ink-faint); }
     .note-card .txt { font-size: 13px; margin-top: 2px; white-space: pre-wrap; word-break: break-word; }
-    .mark-card { border: 1px solid var(--ink-200,#e5e7eb); border-radius: 8px; padding: .4rem .55rem; margin-bottom: .4rem; display: flex; gap: .5rem; align-items: flex-start; }
+    .mark-card { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .55rem; margin-bottom: .4rem; display: flex; gap: .5rem; align-items: flex-start; }
     .mark-card .sw { width: 12px; height: 12px; border-radius: 3px; margin-top: 3px; flex: 0 0 auto; }
-    .mark-card .meta { font-size: 11px; color: var(--ink-500,#6b7280); }
+    .mark-card .meta { font-size: 11px; color: var(--ink-muted); }
     .mark-card .note { font-size: 12px; }
-    .tab-bar { display: flex; gap: .25rem; border-bottom: 1px solid var(--ink-200,#e5e7eb); padding: .35rem .5rem 0; }
-    .tab-bar button { padding: .35rem .75rem; border: none; background: transparent; cursor: pointer; font-size: 12px; color: var(--ink-500,#6b7280); border-bottom: 2px solid transparent; }
-    .tab-bar button.active { color: var(--ink,#111827); border-bottom: 2px solid var(--ink-800,#1f2937); font-weight: 600; }
+    .tab-bar { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); padding: .35rem .5rem 0; }
+    .tab-bar button { padding: .35rem .75rem; border: none; background: transparent; cursor: pointer; font-size: 12px; color: var(--ink-muted); border-bottom: 2px solid transparent; }
+    .tab-bar button.active { color: var(--ink); border-bottom: 2px solid var(--signal); font-weight: 600; }
     .tab-panel { display: none; flex: 1; overflow-y: auto; padding: .5rem; }
     .tab-panel.active { display: block; }
-    .empty { color: var(--ink-400,#9ca3af); font-size: 12px; text-align: center; padding: 1.5rem .5rem; }
-    #loadMsg { text-align: center; color: var(--ink-400,#9ca3af); font-size: 13px; padding: 2rem; }
-    textarea.ni { width: 100%; box-sizing: border-box; border: 1px solid var(--ink-200,#e5e7eb); border-radius: 6px; padding: .4rem; font: inherit; font-size: 13px; resize: vertical; min-height: 52px; }
-    .toast { position: fixed; bottom: 1rem; right: 1rem; background: var(--ink-800,#1f2937); color: #fff; padding: .5rem .9rem; border-radius: 8px; font-size: 13px; z-index: 60; opacity: 0; transition: opacity .2s; }
-    .toast.show { opacity: 1; }
+    .empty { color: var(--ink-faint); font-size: 12px; text-align: center; padding: 1.5rem .5rem; }
+    #loadMsg { text-align: center; color: var(--ink-faint); font-size: 13px; padding: 2rem; }
+    textarea.ni { width: 100%; background: var(--sunken); color: var(--ink); box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: .4rem; font: inherit; font-size: 13px; resize: vertical; min-height: 52px; }
 @media(max-width:1100px){.review-grid {grid-template-columns:1fr 1fr;height:auto}}
 @media(max-width:650px){.review-grid{grid-template-columns:1fr}}
 </style>
@@ -57,35 +63,35 @@
 
 {% block content %}
 <!-- Top toolbar -->
-<div style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; padding:.25rem 0 .6rem;">
-    <span style="font-size:12px; color:var(--ink-muted,#6b7280)">Paper</span>
-    <input id="paperInput" style="font:inherit;font-size:13px;border:1px solid var(--ink-200,#e5e7eb);border-radius:6px;padding:.3rem .5rem;width:220px" list="reviewPaperOptions" placeholder="Find a paper by title" aria-label="Find paper">
+<div class="review">
+<div class="review-bar">
+    <input id="paperInput" class="field" list="reviewPaperOptions" placeholder="Find a paper by title" aria-label="Find paper">
     <datalist id="reviewPaperOptions"></datalist>
     {% if paper_id %}<input type="hidden" id="paperIdSeed" value="{{ paper_id }}">{% endif %}
-    <button class="toolbar-btn active" id="loadBtn">Open</button>
-    <span style="color:var(--ink-300,#d1d5db)">|</span>
-    <button class="toolbar-btn" id="browseBtn">Browse reviewed</button>
-    <span style="color:var(--ink-300,#d1d5db)">|</span>
-    <button class="toolbar-btn" id="undoBtn" title="Undo (⌘/Ctrl+Z)">↶ Undo</button>
-    <button class="toolbar-btn" id="redoBtn" title="Redo (⌘/Ctrl+Shift+Z)">↷ Redo</button>
-    <button class="toolbar-btn" id="exportBtn">⬇ Export notes</button>
-    <button class="toolbar-btn" id="saveBtn" title="Force-save current state">💾 Save</button>
-    <span id="statusPill" style="font-size:11px;color:var(--ink-500,#6b7280);margin-left:auto"></span>
+    <button class="toolbar-btn btn-signal" id="loadBtn">Open</button>
+    <span class="sep"></span>
+    <button class="toolbar-btn" id="browseBtn">Reviewed papers</button>
+    <span class="sep"></span>
+    <button class="toolbar-btn" id="undoBtn" title="Undo (⌘/Ctrl+Z)">Undo</button>
+    <button class="toolbar-btn" id="redoBtn" title="Redo (⌘/Ctrl+Shift+Z)">Redo</button>
+    <button class="toolbar-btn" id="exportBtn">Export notes</button>
+    <button class="toolbar-btn" id="saveBtn" title="Force-save current state">Save now</button>
+    <span id="statusPill" style="font-size:11px;color:var(--ink-muted);margin-left:auto"></span>
 </div>
 
 <div class="review-grid">
     <!-- LEFT: main text -->
-    <div class="pane">
+    <div class="pane panel">
       <div class="pane-head">
         <span class="pane-title">Main text</span>
         <button class="toolbar-btn" onclick="pane('L').turn(-1)">‹</button>
-        <label>Go to <input type="number" min="1" aria-label="L pane page" style="width:3.5em" onchange="pane('L').num(this.value)"></label><span id="lpNum" style="min-width:3.5em;text-align:center">1</span>
+        <label>Go to <input type="number" min="1" aria-label="L pane page" class="field" onchange="pane('L').num(this.value)"></label><span id="lpNum" style="min-width:3.5em;text-align:center">1</span>
         <button class="toolbar-btn" onclick="pane('L').turn(1)">›</button>
-        <span style="color:var(--ink-300,#d1d5db)">|</span>
+        <span class="sep"></span>
         <button class="toolbar-btn" onclick="pane('L').zoom(-0.15)">−</button>
         <span id="lpZoom" style="min-width:3em;text-align:center">100%</span>
         <button class="toolbar-btn" onclick="pane('L').zoom(0.15)">+</button>
-        <button class="toolbar-btn" onclick="pane('L').syncTo('R')" title="Copy left page to right">Copy page to right</button>
+        <button class="toolbar-btn" onclick="pane('L').syncTo('R')" title="Copy left page to right">Same page on right</button>
       </div>
       <div id="Lviewer" class="pane-viewer">
         <div class="page-wrap" id="Lwrap">
@@ -97,17 +103,17 @@
     </div>
 
     <!-- RIGHT: figures / cross-check -->
-    <div class="pane">
+    <div class="pane panel">
       <div class="pane-head">
         <span class="pane-title">Figures & cross-checks</span>
         <button class="toolbar-btn" onclick="pane('R').turn(-1)">‹</button>
-        <label>Go to <input type="number" min="1" aria-label="R pane page" style="width:3.5em" onchange="pane('R').num(this.value)"></label><span id="rpNum" style="min-width:3.5em;text-align:center">1</span>
+        <label>Go to <input type="number" min="1" aria-label="R pane page" class="field" onchange="pane('R').num(this.value)"></label><span id="rpNum" style="min-width:3.5em;text-align:center">1</span>
         <button class="toolbar-btn" onclick="pane('R').turn(1)">›</button>
-        <span style="color:var(--ink-300,#d1d5db)">|</span>
+        <span class="sep"></span>
         <button class="toolbar-btn" onclick="pane('R').zoom(-0.15)">−</button>
         <span id="rpZoom" style="min-width:3em;text-align:center">100%</span>
         <button class="toolbar-btn" onclick="pane('R').zoom(0.15)">+</button>
-        <button class="toolbar-btn" id="matchBtn" onclick="matchPage()" title="Snap R to L's page">◉ Match L</button>
+        <button class="toolbar-btn" id="matchBtn" onclick="matchPage()" title="Go to the page shown on the left">Same page as left</button>
       </div>
       <div id="Rviewer" class="pane-viewer">
         <div class="page-wrap" id="Rwrap">
@@ -119,25 +125,25 @@
     </div>
 
     <!-- SIDEBAR: notebook + marks + draw toolbar -->
-    <div class="pane">
+    <div class="pane panel">
       <div class="pane-head">
         <span class="pane-title">Tools</span>
-        <span style="font-size:11px;color:var(--ink-400,#9ca3af)">drag on either page</span>
+        <span style="font-size:11px;color:var(--ink-faint)">Drag on a page to mark it</span>
       </div>
       <div class="pane-head">
         <button class="toolbar-btn active" data-tool="read" onclick="setTool('read')">Select text</button>
         <button class="toolbar-btn" data-tool="figure" onclick="setTool('figure')">Capture figure</button>
-        <button class="toolbar-btn" data-tool="rectangle" onclick="setTool('rectangle')">▭ Rectangle</button>
-        <button class="toolbar-btn" data-tool="ellipse" onclick="setTool('ellipse')">◯ Ellipse</button>
-        <button class="toolbar-btn" data-tool="highlight" onclick="setTool('highlight')">▟ Highlight</button>
-        <span style="color:var(--ink-300,#d1d5db);margin:0 .25rem">|</span>
+        <button class="toolbar-btn" data-tool="rectangle" onclick="setTool('rectangle')">Rectangle</button>
+        <button class="toolbar-btn" data-tool="ellipse" onclick="setTool('ellipse')">Ellipse</button>
+        <button class="toolbar-btn" data-tool="highlight" onclick="setTool('highlight')">Highlight</button>
+        <span class="sep"></span>
         <span id="swatches">
           <span class="swatch active" data-color="#f4d75e" style="background:#f4d75e" title="yellow"></span>
           <span class="swatch" data-color="#ff6b6b" style="background:#ff6b6b" title="red"></span>
           <span class="swatch" data-color="#4dabf7" style="background:#4dabf7" title="blue"></span>
           <span class="swatch" data-color="#51cf66" style="background:#51cf66" title="green"></span>
         </span>
-        <button class="toolbar-btn" id="eraseBtn" onclick="eraseActive()" style="color:#ef4444" title="Delete selected mark">⌫ Erase</button>
+        <button class="toolbar-btn" id="eraseBtn" onclick="eraseActive()" title="Delete selected mark">Erase</button>
       </div>
       <div class="tab-bar">
         <button class="active" onclick="tab('notes',this)">Notebook</button>
@@ -145,10 +151,10 @@
         <button onclick="tab('meta',this)">Metadata</button>
       </div>
       <div class="tab-panel active" id="tab-notes">
-        <button class="note-card" id="noteAdd" style="border-style:dashed;text-align:center;color:var(--ink-400,#9ca3af);cursor:pointer">
+        <button class="note-card" id="noteAdd" style="border-style:dashed;text-align:center;color:var(--ink-faint);cursor:pointer">
           + Add note to current page (<span id="notePg">1</span>)
         </button>
-        <div id="noteForm" hidden><label>Review note · page <input id="notePage" type="number" min="1" style="width:4em"></label><select id="noteKind"><option>Observation</option><option>Question</option><option>Major concern</option><option>Minor concern</option><option>Figure caption</option></select><textarea class="ni" id="noteEditor" placeholder="Write your review note…"></textarea><button class="toolbar-btn" id="noteSave">Save note</button><button class="toolbar-btn" id="noteCancel">Cancel</button></div>
+        <div id="noteForm" hidden><label>Review note · page <input id="notePage" type="number" min="1" class="field"></label><select id="noteKind" class="field"><option>Observation</option><option>Question</option><option>Major concern</option><option>Minor concern</option><option>Figure caption</option></select><textarea class="ni" id="noteEditor" placeholder="Write your review note…"></textarea><button class="toolbar-btn btn-signal" id="noteSave">Save note</button><button class="toolbar-btn" id="noteCancel">Cancel</button></div>
         <div id="noteList" style="margin-top:.5rem"></div>
       </div>
       <div class="tab-panel" id="tab-marks">
@@ -161,7 +167,7 @@
 </div>
 
 
-<div class="toast" id="toast"></div>
+</div>
 {% endblock %}
 
 {% block scripts %}

@@ -444,6 +444,32 @@ measurement, relationship, or mechanism.
 """
 
 
+def parse_findings(text: str) -> list[str]:
+    """Up to three findings from the model's list. Headings, tables and comments
+    around the list are not findings; a model that ignores the list format is
+    accepted only when every line it wrote is a plain sentence."""
+    import re
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    bullets = [m[1] for line in lines if (m := re.match(r"(?:[-•*]|\d+[.)])\s+(.+)", line))]
+    found = []
+    for line in bullets or lines:
+        # Source numbers mean nothing outside the answer that they came from.
+        line = re.sub(r"\*\*|__|`|\s*\[\d[\d,;\s–-]*\]", "", line).strip()
+        if len(line) > 20 and line[0] not in "|#>" and line[-1] != ":" and line not in found:
+            found.append(line)
+    return found[:3]
+
+
+def known_memory(content: str) -> bool:
+    """A repeated question must not store the same finding again."""
+    conn = _open_db()
+    try:
+        return conn.execute("SELECT 1 FROM memories WHERE lower(trim(content))=lower(trim(?)) LIMIT 1",
+                            (content,)).fetchone() is not None
+    finally:
+        conn.close()
+
+
 def extract_and_save_memories(
     query: str,
     answer: str,
@@ -499,12 +525,7 @@ def extract_and_save_memories(
     if not text or text.lower().startswith("none"):
         return []
 
-    # Parse bullet lines
-    findings = []
-    for line in text.split("\n"):
-        line = line.strip().lstrip("-•*").strip()
-        if len(line) > 20:          # skip empty / trivial lines
-            findings.append(line)
+    findings = [f for f in parse_findings(text) if not known_memory(f)]
     if not findings:
         return []
 
