@@ -159,15 +159,17 @@ test('trash displays literal names, retains conflicts and restores the encoded j
 test('WebUI targets one corpus and refreshes table rows without replacing drafts', async () => {
   const page=read('templates/journals.html');
   const script=page.split('<script>')[1].split('</script>')[0].replace('{{ corpus_status | tojson }}','{}');
-  const module=page.split('<script type="module">')[1].split('</script>')[0].replace(/import .*?;/,'');
+  const module=page.split('<script type="module">')[1].split('</script>')[0].replace(/import .*?;/g,'');
   const requests=[], fields={}, refresh=new Element('button'), next=new Element('button');
   const rows={querySelectorAll:s=>s==='[data-refresh]'?[refresh]:[next]};
   const get=id=>fields[id] ??= Object.assign(new Element(id),{style:{},classList:{add(){},remove(){}}});
+  get('refresh-issues').querySelector = get;
+  get('ul').replaceChildren = (...nodes) => {get('ul').children = nodes;};
   const table=get('journal-table');
   let updates=0, poll;
   const context=vm.createContext({
     document:{
-      getElementById:get, activeElement:{dataset:{}}, querySelectorAll:s=>s==='[data-refresh]'?[refresh]:[],
+      createElement:tag=>new Element(tag), getElementById:get, activeElement:{dataset:{}}, querySelectorAll:s=>s==='[data-refresh]'?[refresh]:[],
       querySelector:s=>{assert.equal(s,'#journal-table tbody');return {replaceWith:r=>{assert.equal(r,rows);updates++;}};},
     },
     DOMParser:class {parseFromString(){return {querySelector:()=>rows};}},
@@ -175,7 +177,8 @@ test('WebUI targets one corpus and refreshes table rows without replacing drafts
     fetch:async(url,init)=>{
       requests.push([url,init?.method]);
       if(url==='/journals') return {ok:true,text:async()=>'<table></table>'};
-      return url.includes('/run?')?response({status:{running:true}}):response({running:false});
+      return url.includes('/run?')?response({status:{running:true}}):response({
+        running:false, errors:[{journal:'J & K',phase:'JCR',message:'IF unchanged'}]});
     },
     editJournal:async id=>id==='save'?{id}:null,
   });
@@ -188,6 +191,8 @@ test('WebUI targets one corpus and refreshes table rows without replacing drafts
   await poll();
   await tick();
   assert.equal(poll,null);
+  assert.equal(get('refresh-issues').hidden,false);
+  assert.equal(get('ul').children[0].textContent,'J & K · JCR · IF unchanged');
   assert.equal(refresh.disabled,false);
   assert.equal(updates,1);
   const click=id=>table.listeners.click({target:{closest:()=>({dataset:{editJournal:id}})}});

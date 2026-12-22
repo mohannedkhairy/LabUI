@@ -30,6 +30,7 @@ def fetch_crossref_articles(
     cutoff = _cutoff_date(months)
     articles = []
     cursor = "*"
+    seen = set()
     per_page = min(100, limit)
 
     with httpx.Client(timeout=30, headers={"User-Agent": UA}) as client:
@@ -48,20 +49,24 @@ def fetch_crossref_articles(
             items = data.get("message", {}).get("items", [])
             if not items:
                 break
+            first = items[0].get("DOI")
+            if first and first in seen:
+                break
+            seen.add(first)
             for item in items:
                 pub_date = _extract_date(item.get("published"))
-                if pub_date and pub_date < cutoff:
+                if not _first(item.get("title")) or (pub_date and pub_date < cutoff):
                     continue
                 articles.append({
-                    "doi": item.get("DOI"),
+                    "doi": _normalize_doi(item.get("DOI")),
                     "title": _first(item.get("title")),
-                    "abstract": _clean_abstract(item.get("abstract", "")),
+                    "abstract": _clean_abstract(item.get("abstract") or ""),
                     "published_date": pub_date,
                     "keywords": item.get("subject", []),
                     "topics": [],
                 })
             cursor = data.get("message", {}).get("next-cursor", "")
-            if not cursor:
+            if not cursor or len(items) < per_page:
                 break
             if progress_cb:
                 progress_cb(len(articles))
@@ -167,6 +172,8 @@ def ingest_articles(
     embedding_model: Optional[str] = None,
 ) -> int:
     """Insert articles into corpus_article, skip existing DOIs. Returns count inserted."""
+    if not articles:
+        return 0
     now = datetime.now(timezone.utc).isoformat()
     inserted = 0
     for a in articles:

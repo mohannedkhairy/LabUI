@@ -132,6 +132,9 @@ class JournalTrash(JournalFixture):
         self.assertEqual(self.client.get(self.trash).json(), [])
 
     def test_rendered_trash_and_single_journal_refresh(self):
+        self.db.execute("UPDATE journal SET impact_factor=5.2,metadata_json=? WHERE id='j'",
+                        (json.dumps(dict(jcr_year=2025)),))
+        self.db.commit()
         page = self.client.get('/journals')
         self.assertEqual(page.status_code, 200)
         self.assertIn('Journal trash', page.text)
@@ -142,6 +145,9 @@ class JournalTrash(JournalFixture):
             self.assertIn(path, page.text)
             self.assertEqual(self.client.get(path).status_code, 200)
         self.assertIn('data-refresh="j"', page.text)
+        self.assertIn('JCR 2025', page.text)
+        self.assertIn('Import JCR CSV', page.text)
+        self.assertNotIn('OpenAlex estimate', page.text)
         self.assertIn('>ACS</td>', page.text)
         with patch('jfr.web.corpus_tasks.trigger_refresh', return_value=True) as run:
             response = self.client.post('/api/corpus/refresh/run?journal_id=j')

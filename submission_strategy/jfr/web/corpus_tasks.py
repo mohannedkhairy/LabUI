@@ -18,13 +18,14 @@ Configuration (env vars, all optional):
                             on startup (default on)
   JFR_CORPUS_SOURCE         "openalex" (default) or "crossref"
   JFR_CORPUS_MONTHS         corpus window in months (default 36)
-  JFR_CORPUS_LIMIT          max articles fetched per journal (default 500)
+  JFR_CORPUS_LIMIT          max articles per source query (default 500)
+  JFR_CLARIVATE_API_KEY    Web of Science Journals API access for official IFs
 """
 
 from __future__ import annotations
 
-import os
 import json
+import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -32,6 +33,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from jfr.config import get_settings
+from jfr.corpus.metrics import jcr_key, refresh_if
 from jfr.db import get_conn
 
 
@@ -47,8 +49,6 @@ REFRESH_DAYS = int(os.environ.get("JFR_CORPUS_REFRESH_DAYS", "7"))
 SOURCE = os.environ.get("JFR_CORPUS_SOURCE", "openalex")
 MONTHS = int(os.environ.get("JFR_CORPUS_MONTHS", "36"))
 LIMIT = int(os.environ.get("JFR_CORPUS_LIMIT", "500"))
-# Below this OpenAlex abstract coverage a journal gets a title-only top-up.
-TITLE_ONLY_COVERAGE = 0.6
 
 
 # ── Shared Qdrant access ─────────────────────────────────────────────────────
@@ -66,6 +66,9 @@ def open_vectors(settings=None, blocking=True):
     Acquires the shared lock, opens the client, and guarantees both the client
     is closed (releasing the file lock) and the in-process lock is released, even
     on error."""
+    if _env_flag("LABUI_HOSTED_LIGHT", False):
+        yield None
+        return
     from qdrant_client import QdrantClient
 
     s = settings or get_settings()
@@ -129,6 +132,7 @@ def get_status() -> dict:
             st["next_run"] = job.next_run_time.isoformat() if job and job.next_run_time else None
         except Exception:
             pass
+    st["jcr_configured"] = bool(jcr_key())
     st["scheduled"] = _scheduler is not None
     return st
 
@@ -149,14 +153,8 @@ def _refresh_worker(
     # disable refresh for the process lifetime.
     conn = None
     try:
-        from jfr.corpus import (
-            fetch_openalex_articles,
-            fetch_crossref_articles,
-            ingest_articles,
-            embed_corpus,
-            openalex_abstract_coverage,
-        )
-        from qdrant_client.models import Distance, VectorParams
+        from jfr.corpus import embed_corpus, ingest_articles
+        from jfr.corpus.refresh import journal_issns, recent_articles
 
         s = get_settings()
         months = months or MONTHS
@@ -181,69 +179,55 @@ def _refresh_worker(
             message=f"Refreshing {len(journals)} journal(s)…",
         )
 
+        factors = 0
         total_added = 0
         total_vecs = 0
         errors = []
         warnings = []
         for j in journals:
             jid = j["id"]
-            issn = j.get("issn_electronic") or j.get("issn_print")
-
-            # 1) Fetch + ingest (network only — no Qdrant lock needed).
-            if issn:
-                _set(journal=jid, phase="fetching", message=f"Fetching {jid}…")
-                try:
-                    if source == "crossref":
-                        articles = fetch_crossref_articles(issn, months=months, limit=limit)
-                    else:
-                        try:
-                            articles = fetch_openalex_articles(issn, months=months, limit=limit)
-                        except Exception as exc:
-                            warnings.append({'journal': jid, 'message': f'OpenAlex unavailable; tried Crossref: {type(exc).__name__}'})
-                            articles = fetch_crossref_articles(issn, months=months, limit=limit)
-                    if not articles:
-                        errors.append({'journal': jid, 'phase': 'fetching', 'message': 'No recent articles returned'})
-                    total_added += ingest_articles(conn, jid, articles)
-                    if source != "crossref":
-                        # Publishers that deposit few abstracts (Energy, …) would
-                        # otherwise trickle: top up with title-only records so the
-                        # corpus and recommendations stay current.
-                        coverage = openalex_abstract_coverage(issn, months=months)
-                        if coverage is not None and coverage < TITLE_ONLY_COVERAGE:
-                            topup = fetch_openalex_articles(
-                                issn, months=months, limit=limit, require_abstract=False
-                            )
-                            added = ingest_articles(conn, jid, topup)
-                            total_added += added
-                            warnings.append({
-                                'journal': jid,
-                                'message': f'OpenAlex abstract coverage {coverage:.0%}; '
-                                           f'supplemented {added} title-only records',
-                            })
-                except Exception as e:
-                    errors.append({'journal': jid, 'phase': 'fetching', 'message': str(e)})
-                    _set(message=f"{jid}: fetch error: {e}")
-            else:
-                errors.append({'journal': jid, 'phase': 'fetching', 'message': 'No ISSN configured'})
-                _set(journal=jid, message=f"{jid}: no ISSN, skipping fetch")
-
-            # 2) Embed missing vectors. Take the shared Qdrant lock per journal so
-            #    recommend requests can slip in between journals.
-            _set(phase="embedding", message=f"Embedding {jid}…", articles_added=total_added)
+            issns = journal_issns(j)
+            _set(journal=jid, phase="fetching", message=f"Fetching {jid}…")
             try:
-                collection = f"journal_{jid}"
-                with open_vectors(s) as qc:
-                    try:
-                        qc.get_collection(collection)
-                    except Exception:
-                        qc.create_collection(
-                            collection_name=collection,
-                            vectors_config=VectorParams(size=768, distance=Distance.COSINE),
-                        )
-                    total_vecs += embed_corpus(conn, jid, qc, collection, s.abstract_model)
-            except Exception as e:
-                errors.append({'journal': jid, 'phase': 'embedding', 'message': str(e)})
-                _set(message=f"{jid}: embed error: {e}")
+                articles, notes = recent_articles(issns, source, months, limit, j['last_corpus_refresh'])
+                warnings.extend({'journal': jid, 'message': note} for note in notes)
+                conn.execute("BEGIN IMMEDIATE")
+                if not conn.execute("""SELECT 1 FROM journal WHERE id=? AND issn_electronic IS ?
+                        AND issn_print IS ? AND json_extract(metadata_json,'$.active') IS NOT 0""",
+                        (jid, j['issn_electronic'], j['issn_print'])).fetchone():
+                    raise ValueError("Journal identifiers changed during refresh. Please retry.")
+                total_added += ingest_articles(conn, jid, articles)
+            except Exception as exc:
+                conn.rollback()
+                errors.append({'journal': jid, 'phase': 'fetching', 'message': str(exc)})
+
+            if issns and jcr_key():
+                _set(phase="metrics", message=f"Checking JCR for {jid}…")
+                try:
+                    refresh_if(conn, j, issns)
+                    factors += 1
+                except Exception as exc:
+                    errors.append({'journal': jid, 'phase': 'JCR', 'message': f'IF unchanged · {exc}'})
+
+            if not _env_flag("LABUI_HOSTED_LIGHT", False):
+                from qdrant_client.models import Distance, VectorParams
+                # 2) Embed missing vectors. Take the shared Qdrant lock per journal so
+                #    recommend requests can slip in between journals.
+                _set(phase="embedding", message=f"Embedding {jid}…", articles_added=total_added)
+                try:
+                    collection = f"journal_{jid}"
+                    with open_vectors(s) as qc:
+                        try:
+                            qc.get_collection(collection)
+                        except Exception:
+                            qc.create_collection(
+                                collection_name=collection,
+                                vectors_config=VectorParams(size=768, distance=Distance.COSINE),
+                            )
+                        total_vecs += embed_corpus(conn, jid, qc, collection, s.abstract_model)
+                except Exception as e:
+                    errors.append({'journal': jid, 'phase': 'embedding', 'message': str(e)})
+                    _set(message=f"{jid}: embed error: {e}")
 
             with _state_lock:
                 _state["journals_done"] += 1
@@ -256,7 +240,9 @@ def _refresh_worker(
             running=False, phase="partial" if errors else "done", journal=None,
             errors=errors, warnings=warnings,
             finished_at=_now(), last_run=_now(),
-            message=f"Refreshed {len(journals)} journals — {total_added} new articles, {total_vecs} vectors; {len(errors)} failed steps.",
+            message=(f"Checked {len(journals)} journals · {total_added} new articles · {total_vecs} vectors"
+                     + (f" · {factors} JCR impact factors" if jcr_key() else "")
+                     + f" · {len(errors)} failed steps"),
         )
     except Exception as e:
         _set(running=False, phase="error", journal=None, error=str(e),
@@ -275,9 +261,11 @@ def trigger_refresh(
 ) -> bool:
     """Kick a one-shot refresh in the background. Returns False if one is already
     running (the caller can surface that to the user)."""
-    if _state.get("running"):
-        return False
-    _set(running=True, phase='queued', message='Journal refresh queued…')
+    with _state_lock:
+        if _state.get("running"):
+            return False
+        _state.update(running=True, phase='queued', error=None, errors=[], warnings=[],
+                      message='Journal refresh queued…')
     _executor.submit(_refresh_worker, journal_ids, months, limit, source)
     return True
 

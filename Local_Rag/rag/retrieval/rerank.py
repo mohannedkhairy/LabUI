@@ -15,7 +15,7 @@ def _detect_device() -> str:
     return "cpu"
 
 
-_DEVICE = 'remote' if RERANK_PROVIDER == 'lmstudio' else _detect_device()
+_DEVICE = 'disabled' if RERANK_PROVIDER == 'disabled' else ('remote' if RERANK_PROVIDER == 'lmstudio' else _detect_device())
 
 
 def load_reranker(*, allow_degraded=False):
