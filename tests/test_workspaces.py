@@ -270,9 +270,11 @@ class WorkspaceRoutesTests(unittest.TestCase):
 
     def test_already_running_template_renderer_remains_usable_until_routes_reload(self):
         from fastapi.templating import Jinja2Templates
+        from jfr.web.templating import asset
         from jfr.web.themes import manifest
         legacy = Jinja2Templates(directory=str(Path(workspace_routes.__file__).parent / 'templates'))
         legacy.env.globals['appearance'] = manifest()
+        legacy.env.globals.update(asset=asset, hosted=False)
         for path, name, values, expected in [
             ('/write/one','writing_workspace.html',{'project_id':'one'},'writing'),
             ('/research/chat','research_chat.html',{},'research'),

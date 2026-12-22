@@ -78,7 +78,10 @@ def models(provider: str, kind: str = Query("chat")):
 
 @router.get("/api/settings/ai/usage")
 def usage(days: int = Query(30, ge=1, le=366)):
-    return ai_usage.summary(days)
+    data = ai_usage.summary(days)
+    for row in data["models"]:
+        row["provider"] = cloud_ai.PROVIDERS.get(row["provider"], {}).get("label", row["provider"])
+    return data
 
 
 def _stored_vectors():

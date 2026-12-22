@@ -7,7 +7,7 @@
   <section class="tile tile-flush space-panel">
     <div class="space-panel-heading"><h2>Your writing projects</h2><a href="/write">All projects →</a></div>
     {% for project in overview.projects %}
-      <a href="{{ project.href }}" class="space-row"><div class="space-row-title">{{ project.title }}</div><div class="space-meta">{{ project.section_count }} sections · Type @ to cite your library</div></a>
+      <a href="{{ project.href }}" class="space-row"><div class="space-row-title">{{ project.title }}</div><div class="space-meta">{{ project.section_count }} section{{ 's' if project.section_count != 1 }} · Type @ to cite your library</div></a>
     {% else %}<div class="space-empty">Start a project to bring your sections and references together. <a href="/write">Create a writing project →</a></div>{% endfor %}
   </section>
   <section class="tile tile-flush space-panel">

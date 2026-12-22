@@ -1179,16 +1179,38 @@ pub fn catalog_bibtex(paths: &Paths) -> WResult<String> {
     Ok(lines.join("\n"))
 }
 
+/// `@key` becomes `[1]`; a group in brackets, `[@a; @b]`, becomes `[1, 2]`.
 fn replace_citations(text: &str, numbered: &HashMap<String, usize>) -> String {
+    let tokens = citation_tokens(text);
     let mut out = String::with_capacity(text.len());
-    let mut last = 0;
-    for (range, token) in citation_tokens(text) {
+    let (mut last, mut i) = (0, 0);
+    while i < tokens.len() {
+        let mut end = i;
+        while end + 1 < tokens.len()
+            && matches!(text[tokens[end].0.end..tokens[end + 1].0.start].trim(), ";" | ",") {
+            end += 1;
+        }
+        let head = text[last..tokens[i].0.start].trim_end_matches([' ', '\t']);
+        let tail = text[tokens[end].0.end..].trim_start_matches([' ', '\t']);
+        let numbers: Option<Vec<usize>> = tokens[i..=end].iter().map(|(_, key)| numbered.get(*key).copied()).collect();
+        let numbers = numbers.filter(|_| head.ends_with('[') && tail.starts_with(']') && !tail.starts_with("]("));
+        if let Some(mut numbers) = numbers {
+            numbers.sort_unstable();
+            numbers.dedup();
+            out.push_str(head);
+            out.push_str(&numbers.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "));
+            last = text.len() - tail.len();
+            i = end + 1;
+            continue;
+        }
+        let (range, key) = &tokens[i];
         out.push_str(&text[last..range.start]);
-        match numbered.get(token) {
+        match numbered.get(*key) {
             Some(n) => out.push_str(&format!("[{n}]")),
             None => out.push_str(&text[range.clone()]),
         }
         last = range.end;
+        i += 1;
     }
     out.push_str(&text[last..]);
     out
@@ -1380,6 +1402,14 @@ mod tests {
         let plain = audit::audit_text(&text.replace("@Missing", ""), Some("intro"));
         assert_eq!(plain["section"]["rows"][0]["n"], 2);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn grouped_citations_share_one_pair_of_brackets() {
+        let n = HashMap::from([("a".to_string(), 1), ("b".to_string(), 2)]);
+        assert_eq!(replace_citations("x [@b; @a] y @a.", &n), "x [1, 2] y [1].");
+        assert_eq!(replace_citations("one [@a], two [ @b , @b ]", &n), "one [1], two [2]");
+        assert_eq!(replace_citations("[@a; @zz] and @a, @b", &n), "[[1]; @zz] and [1], [2]");
     }
 
     #[test]

@@ -81,8 +81,8 @@
     const save = el('button', { type: 'submit', className: 'toolbar-btn btn-signal', textContent: connected ? 'Save' : 'Connect' });
     const remove = provider.key_source === 'saved'
       ? el('button', { type: 'button', className: 'toolbar-btn', textContent: 'Remove key' }) : null;
-    if (remove) remove.onclick = () => {
-      if (!confirm(`Remove the ${provider.label} key from LabUI? Tasks that use it will stop.`)) return;
+    if (remove) remove.onclick = async () => {
+      if (!await labui.ask('Tasks that use it will stop.', { title: `Remove the ${provider.label} key?`, confirm: 'Remove key', danger: true })) return;
       busy(remove, 'Removing…', async () => changed(await call('/providers/' + provider.id, 'DELETE'), `${provider.label} key removed.`));
     };
     const card = el('form', { className: 'tile ai-card' },
@@ -104,7 +104,10 @@
     };
     return card;
   }
-  function renderProviders() { cards.replaceChildren(...state.providers.map(providerCard)); }
+  function renderProviders() {
+    const order = [...state.providers].sort((a, b) => Boolean(b.key_source) - Boolean(a.key_source));   // connected accounts first
+    cards.replaceChildren(...order.map(providerCard));
+  }
 
   function renderRoles() {
     const connected = state.providers.filter(provider => provider.key_source);
@@ -165,7 +168,7 @@
         try { data = await call('/roles', 'PUT', body); } catch (error) {
           if (!error.detail || error.detail.code !== 'replace_vectors') throw error;
           const count = error.detail.passages.toLocaleString();
-          if (!confirm(`A different search model has to read your library again: ${count} passages, charged by the provider. Keyword search works meanwhile. Continue?`)) {
+          if (!await labui.ask(`A different search model has to read your library again: ${count} passages, charged by the provider. Keyword search works meanwhile.`, { title: 'Change the search model?', confirm: 'Change it' })) {
             say('Nothing was changed.');
             return;
           }

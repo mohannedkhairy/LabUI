@@ -908,7 +908,18 @@ def render_bibtex(citations: list[dict]) -> str:
     return "\n".join(lines)
 
 
+_CITE_GROUP_RE = re.compile(r"\[\s*(@[A-Za-z0-9_\-]+(?:\s*[;,]\s*@[A-Za-z0-9_\-]+)*)\s*\](?!\()")
+
+
 def _replace_citations(text: str, numbered: dict[str, int]) -> str:
+    """@key becomes [1]; a group in brackets, [@a; @b], becomes [1, 2]."""
+    def group(m: re.Match) -> str:
+        keys = CITE_TOKEN_RE.findall(m.group(1))
+        if any(key not in numbered for key in keys):
+            return m.group(0)
+        return "[" + ", ".join(str(n) for n in sorted({numbered[key] for key in keys})) + "]"
+    text = _CITE_GROUP_RE.sub(group, text or "")
+
     def sub(m: re.Match) -> str:
         n = numbered.get(m.group(1))
         return f"[{n}]" if n else m.group(0)

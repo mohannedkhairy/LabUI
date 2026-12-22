@@ -43,6 +43,29 @@ def check(directory):
         for path in ["/", "/api/docs", "/api/journals", "/static/app.css", "/api/health"]:
             assert client.get(path).status_code == 401, path
         assert client.get("/", auth=("labui", "wrong")).status_code == 401
+        # A browser signs in on a page and then holds a cookie; scripts keep HTTP Basic.
+        page = client.get("/library?sort=year", headers={"Accept": "text/html"})
+        assert page.status_code == 401 and 'value="/library?sort=year"' in page.text and "www-authenticate" not in page.headers
+        assert client.get("/static/manifest.webmanifest").status_code == 200
+        form, same = {"username": "labui", "password": password, "next": "/settings"}, {"Origin": site}
+        assert client.post("/login", data=form).status_code == 403
+        assert client.post("/login", data={**form, "password": "wrong"}, headers=same).status_code == 401
+        assert "set-cookie" not in client.post("/login", data={**form, "password": "wrong"}, headers=same).headers
+        for target, expected in (("/settings", "/settings"), ("//other.example", "/"), ("https://other.example", "/")):
+            entered = client.post("/login", data={**form, "next": target}, headers=same, follow_redirects=False)
+            assert entered.status_code == 303 and entered.headers["location"] == expected, target
+        cookie = entered.headers["set-cookie"]
+        assert all(part in cookie for part in ("__Host-", "HttpOnly", "Secure", "SameSite=lax")) and password not in cookie
+        page = client.get("/settings")
+        assert page.status_code == 200 and "default-src 'self'" in page.headers["content-security-policy"]
+        assert client.post("/api/journals", json={"name": "x"}, headers={"Origin": "https://other.example"}).status_code == 403
+        assert "immutable" in client.get("/static/app.css?v=1").headers["cache-control"]
+        assert client.post("/logout", headers=same, follow_redirects=False).status_code == 303
+        client.cookies.clear()
+        assert client.get("/settings").status_code == 401
+        client.cookies.set("__Host-labui_session", cookie.split(";")[0].split("=", 1)[1][:-2] + "xx")
+        assert client.get("/settings").status_code == 401
+        client.cookies.clear()
         client.auth = ("labui", password)
         assert client.get("/", headers={"Host": "other.example"}).status_code == 403
         assert client.get("/", headers={"X-Forwarded-Proto": "http"}).status_code == 403

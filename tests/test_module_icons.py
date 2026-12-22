@@ -14,7 +14,7 @@ class ModuleIconTests(unittest.TestCase):
         html = response.body.decode()
         for icon in ("flask-conical", "pen-line", "file-text", "compass", "send", "award", "quote",
                      "settings", "panel-left-close", "panel-left-open"):
-            self.assertIn(f'<use href="/static/lucide.svg#{icon}"', html)
+            self.assertRegex(html, rf'<use href="/static/lucide\.svg(\?v=\w+)?#{icon}"')
 
     def test_shared_sprite_covers_all_modules_and_actions(self):
         sprite = Path(workspaces.__file__).parent / "static/lucide.svg"

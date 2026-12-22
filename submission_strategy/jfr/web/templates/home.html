@@ -50,7 +50,6 @@
         {% for label, href in [('Chat with papers', '/research/chat'), ('Write', '/write'), ('Phrase bank', '/research/style?tab=phrases'), ('Graph', '/research/graph')] %}
         <a href="{{ href }}" class="toolbar-btn">{{ module_icon(href, 14) }}{{ label }}</a>
         {% endfor %}
-        <button type="button" class="toolbar-btn home-search" aria-haspopup="dialog" onclick="cmdkOpen()">{{ module_icon('Search', 14) }}Search everything</button>
       </nav>
     </div>
   </div>

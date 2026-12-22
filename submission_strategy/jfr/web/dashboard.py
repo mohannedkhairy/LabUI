@@ -131,6 +131,26 @@ def _memory(data):
         if has_table(conn, "memories"):
             data["recent_findings"] = rows(conn, """SELECT memory_id,content,memory_type FROM memories
                 ORDER BY created_at DESC LIMIT 5""")
+            for item in data["recent_findings"]:
+                item["content"] = plain_text(item["content"])
+
+
+_TEX = {r"\Delta": "Δ", r"\gamma": "γ", r"\zeta": "ζ", r"\mu": "μ", r"\alpha": "α", r"\beta": "β", r"\sigma": "σ",
+        r"\pi": "π", r"\theta": "θ", r"\lambda": "λ", r"\times": "×", r"\pm": "±", r"\approx": "≈", r"\leq": "≤",
+        r"\geq": "≥", r"\cdot": "·", r"\,": " "}
+
+
+def plain_text(text):
+    """A finding as one line of prose: no Markdown signs, simple formulas as symbols."""
+    def formula(match):
+        value = match.group(1)
+        for sign, symbol in _TEX.items():
+            value = value.replace(sign, symbol)
+        return re.sub(r"\\(?:mathrm|text)|[{}]", "", value)
+    text = re.sub(r"\$([^$\n]{1,120})\$", formula, text or "")
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+|^\s*[|:\- ]{4,}$", "", text, flags=re.M)
+    return " ".join(re.sub(r"\*\*|`|\|", " ", text).split())
 
 
 def _notes(data):

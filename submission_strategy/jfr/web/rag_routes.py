@@ -187,7 +187,8 @@ def _library_message(count: int) -> str:
 def _indexed_message(new_ids: set[str]) -> str:
     unreadable = len(new_ids & _unreadable_ids())
     note = f". {unreadable} could not be read; scanned PDFs need selectable text" if unreadable else ""
-    return f"Indexed {len(new_ids) - unreadable} paper(s) ✓{note}"
+    added = len(new_ids) - unreadable
+    return f"{added} paper{'' if added == 1 else 's'} added ✓{note}"
 
 
 def _queue_automatic_summaries() -> None:
@@ -864,6 +865,7 @@ class QueryBody(BaseModel):
     include_history: bool = False         # send earlier turns of this session
     replace_last: bool = False            # ask the latest question again, or a corrected version
     web_search: bool = True
+    keep: bool = True                     # False leaves no chat and no research memory behind
     doc_context: Optional[str] = None
     # Skill-backed agents (writing): which manuscript section, and whether we are
     # drafting new prose or reworking `draft_text`.
@@ -1046,8 +1048,10 @@ def api_query(body: QueryBody):
     except Exception:
         pass
 
-    # Session bookkeeping
-    is_new_session = not session_id
+    # Session bookkeeping. Editor tools ask with keep=False: their output belongs
+    # to the manuscript, not to the chat list or the shared research memory.
+    keep = body.keep or bool(project)
+    is_new_session = keep and not session_id
     if is_new_session:
         title = (query[:60] + "…") if len(query) > 60 else query
         session_id = _mem.create_session(title, agent_id)
@@ -1056,7 +1060,8 @@ def api_query(body: QueryBody):
     try:
         if body.replace_last and not project and not is_new_session:
             _mem.drop_last_exchange(session_id)
-        _mem.add_turn(session_id, "user", query, agent_id)
+        if keep:
+            _mem.add_turn(session_id, "user", query, agent_id)
     except Exception:
         if project:
             raise HTTPException(409, "Could not save this project question.")
@@ -1095,10 +1100,11 @@ def api_query(body: QueryBody):
     papers_meta.sort(key=lambda p: p["n"] or 0)
 
     def gen():
-        yield (
-            f"event: session\n"
-            f"data: {json.dumps({'session_id': session_id, 'is_new': is_new_session})}\n\n"
-        )
+        if keep:
+            yield (
+                f"event: session\n"
+                f"data: {json.dumps({'session_id': session_id, 'is_new': is_new_session})}\n\n"
+            )
         evidence = {"papers": papers_meta, "agent": agent_id}
         if warnings:
             evidence["rerank_warning"] = warnings[0]
@@ -1141,7 +1147,7 @@ def api_query(body: QueryBody):
                 if not answer.strip():
                     raise ValueError("The model returned no visible answer.")
                 _mem.add_turn(session_id, "assistant", final_text, agent_id, sources=papers_meta, web=[])
-            elif answer.strip():
+            elif keep and answer.strip():
                 try:
                     _mem.add_turn(session_id, "assistant", answer + references, agent_id,
                                   sources=papers_meta, web=web_results)
@@ -1153,14 +1159,14 @@ def api_query(body: QueryBody):
                 f"data: {json.dumps({'citations_ok': not warning, 'answer': final_text})}\n\n"
             )
 
-            if project:
+            if project or not keep:
                 return  # Never extract project answers into shared research memory.
             _mem_executor.submit(_async_extract_memory, query, answer, session_id, tok, emb, base_url, gen_model)
 
         except GeneratorExit:
             # The reader pressed Stop or left the page: keep what was already written.
             text = "".join(collected).strip()
-            if text and not project and not finished:
+            if text and keep and not project and not finished:
                 try:
                     _mem.add_turn(session_id, "assistant", text + "\n\n*Stopped before the end.*", agent_id,
                                   sources=papers_meta, web=web_results)

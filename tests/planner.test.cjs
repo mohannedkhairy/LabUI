@@ -19,7 +19,7 @@ async function boot(open) {
   };
   get('pl-body').classList.toggle=()=>{};
   let synced;
-  const context = vm.createContext({
+  const context = vm.createContext({ innerWidth: 1200, labui:{plural:(n,word)=>`${n} ${word}`},
     URL, URLSearchParams, location, history:{replaceState(_state,_title,url){synced=url;}},
     document:{body:{appendChild(){}}, getElementById:get, querySelectorAll:()=>[], addEventListener(){}},
     window:{}, fetch:async url => {

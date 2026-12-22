@@ -58,7 +58,7 @@ class ManuscriptDetails(unittest.TestCase):
         response = self.client.post('/manuscripts/new', data=self.form)
         self.assertEqual(response.status_code, 303, response.text)
         page = self.client.get('/manuscripts').text
-        for token in ['Li, Mei · Zoë', 'Corresponding · Zoë', 'Target · Journal &amp; Review',
+        for token in ['Li, Mei, Zoë', 'Corresponding: Zoë', 'Target: Journal &amp; Review',
                       'href="https://files.example/draft?a=1&amp;b=2"', 'rel="noopener noreferrer"']:
             self.assertIn(token, page)
         path = '/manuscripts/demo/edit'

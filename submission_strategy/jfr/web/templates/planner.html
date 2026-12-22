@@ -888,8 +888,8 @@ async function createFromDrawer() {
 async function deleteItem() {
   const it = drawerItem; if (!it || !it.id) return;
   const name = it.kind === 'experiment' ? it.data.name : it.data.title;
-  const extra = it.kind === 'experiment' ? '\n\nIts notes stay in Notes; linked tasks are kept but unlinked.' : '';
-  if (!confirm(`Delete “${name}”?${extra}`)) return;
+  const extra = it.kind === 'experiment' ? 'Its notes stay in Notes. Linked tasks are kept without the link.' : 'This cannot be undone.';
+  if (!await labui.ask(extra, { title: `Delete “${name}”?`, confirm: 'Delete', danger: true })) return;
   await fetch(`/api/${it.kind === 'task' ? 'tasks' : 'experiments'}/${encodeURIComponent(it.id)}`, { method: 'DELETE' });
   dirty = false; await closeDrawer(); await load(); toast('Deleted');
 }

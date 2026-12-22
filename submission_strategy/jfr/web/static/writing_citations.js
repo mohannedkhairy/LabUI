@@ -110,6 +110,15 @@
   }
 
   function render(text, map, escape) {
+    const known = token => Object.prototype.hasOwnProperty.call(map, token);
+    // A group in brackets, [@a; @b], shares one pair of brackets in the output.
+    text = text.replace(/\[\s*(@[A-Za-z0-9_\-]+(?:\s*[;,]\s*@[A-Za-z0-9_\-]+)*)\s*\](?!\()/g, (match, group) => {
+      const records = [...new Set(group.match(/[A-Za-z0-9_\-]+/g).map(token => known(token) && map[token]))];
+      if (records.includes(false)) return match;
+      records.sort((left, right) => left.n - right.n);
+      return records.map((record, i) => '<span class="cite-chip" data-paper-id="' + escape(record.paper_id || record.citation_key) +
+        '" title="[' + record.n + '] ' + escape(record.title || '') + '">' + (i ? '' : '[') + record.n + (i < records.length - 1 ? ', ' : ']') + '</span>').join('');
+    });
     return text.replace(/(?<![\w.\-])@([A-Za-z0-9_\-]+)/g, (match, token) => {
       const record = Object.prototype.hasOwnProperty.call(map, token) && map[token];
       if (!record) return match;
@@ -118,7 +127,22 @@
     });
   }
 
-  const api = {context, attachAutocomplete, index, unique, render};
+  // A drafted passage cites its sources by number. Those numbers mean nothing in
+  // the manuscript, so they become citation keys that LabUI numbers itself.
+  function fromNumbers(text, sources) {
+    const keys = new Map((sources || []).map(paper => [paper.n, paper.citation_key || paper.paper_id]));
+    return text.replace(/\[(\d[\d,;\s–-]*)\](?!\()/g, (match, group) => {
+      const cited = [];
+      for (const part of group.split(/[,;\s]+/).filter(Boolean)) {
+        const [from, to = from] = part.split(/[–-]/).map(Number);
+        if (!from || !to || to < from || to - from > 30) return match;
+        for (let n = from; n <= to; n++) { if (!keys.has(n)) return match; cited.push('@' + keys.get(n)); }
+      }
+      return cited.length ? '[' + [...new Set(cited)].join('; ') + ']' : match;
+    });
+  }
+
+  const api = {context, attachAutocomplete, index, unique, render, fromNumbers};
   root.LabUICitations = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1502,7 +1502,7 @@ async function runWriter({instruction, draft, mode, btnId, insert}) {
   btn.innerHTML = mode === 'revise' ? 'Revising…' : 'Drafting…';
   setStatus(mode === 'revise' ? 'revising…' : 'drafting…');
 
-  let collected = '';
+  let collected = '', sources = [];
   try {
     await streamSSE('/api/rag/query', {
       query: instruction,
@@ -1510,7 +1510,10 @@ async function runWriter({instruction, draft, mode, btnId, insert}) {
       section: currentSection() || null,
       write_mode: mode,
       draft_text: draft || null,
+      web_search: false,     // unpublished text stays out of web searches
+      keep: false,
     }, {
+      papers: (d) => { sources = d.papers || []; },
       token: (d) => { collected += d.text; setStatus(`${mode}… ${collected.split(/\s+/).length}w`); },
       done:  (d) => { if (d.answer) collected = d.answer; },
       error: (d) => { throw new Error(d.message || 'generation failed'); },
@@ -1524,7 +1527,7 @@ async function runWriter({instruction, draft, mode, btnId, insert}) {
 
   btn.disabled = false; btn.innerHTML = label;
   setStatus('—');
-  const text = (collected || '').trim();
+  const text = LabUICitations.fromNumbers((collected || '').trim(), sources);
   if (!text) { alert('The model returned nothing.'); return; }
   insert(text);
   dirty = true;
@@ -1539,7 +1542,10 @@ async function aiDraft() {
   if (!what) return;
   runWriter({
     instruction: what, draft: null, mode: 'draft', btnId: 'ai-draft-btn',
-    insert: (text) => insertAtCursor((cm.getValue().trim() ? '\n\n' : '') + text),
+    insert: (text) => {
+      const at = cm.getCursor(), all = cm.getRange({ line: 0, ch: 0 }, at), rest = cm.getRange(at, { line: cm.lineCount(), ch: 0 });
+      insertAtCursor((all.trim() ? '\n\n' : '') + text + (rest.trim() ? '\n\n' : ''));
+    },
   });
 }
 

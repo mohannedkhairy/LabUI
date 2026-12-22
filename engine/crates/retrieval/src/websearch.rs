@@ -205,6 +205,8 @@ pub async fn web_search(query: &str, max_results: usize) -> Result<Vec<Value>> {
     }
     let mut filtered: Vec<RawResult> = raw
         .into_iter()
+        // Some engines return a redirect path of their own instead of an address.
+        .filter(|r| r.href.trim().starts_with("https://") || r.href.trim().starts_with("http://"))
         .filter(|r| !BLOCKLIST.contains(&domain(&r.href).as_str()))
         .collect();
     // Stable sort desc by academic score, like Python's list.sort(key, reverse).
