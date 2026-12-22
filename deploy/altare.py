@@ -36,6 +36,14 @@ def main():
     import uvicorn
 
     port = int(os.environ.get("PORT") or os.environ.get("SERVER_PORT") or 8770)
+    edition = os.getenv("LABUI_EDITION", "private")
+    if edition == "subscriptions":
+        from subscriptions.gateway import create
+        uvicorn.run(create(), host="0.0.0.0", port=port, workers=1,
+                    proxy_headers=False, access_log=False, server_header=False)
+        return
+    if edition != "private":
+        raise RuntimeError("Unknown LABUI_EDITION")
     configure()
     uvicorn.run("jfr.web.app:app", host="0.0.0.0", port=port, workers=1,
                 proxy_headers=False, lifespan="on", access_log=False, server_header=False)

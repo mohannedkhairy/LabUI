@@ -1,6 +1,8 @@
 # LabUI WebUI on Altare
 
-This branch starts a fresh, single-owner library. It includes the Python WebUI and
+For the Rust dashboard, browser Settings, paid subscriber libraries and hosted AI, follow the [subscription deployment guide](subscriptions/README.md).
+
+The private Python edition starts a fresh, single-owner library. It includes the Python WebUI and
 uses the checked-in web assets. Your workstation, desktop app and existing research
 data stay separate.
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post, type ReadyResponse } from "../api";
 import { ErrorNote, Select } from "../components/labForm";
-import { JournalsPanel, activeJournal } from "./SubmissionsPage";
+import { JournalsPanel, activeJournal, useJournalRefresh, MetricNote } from "./SubmissionsPage";
 import type { Journal, Manuscript } from "../types";
 
 interface Entry {
@@ -17,13 +17,6 @@ interface Entry {
     manuscript_withdrawn?: number; manuscript_last_state?: string | null;
   };
   median_turnaround_days: number | null; rationale: string;
-}
-interface Refresh {
-  running: boolean; phase: string; message: string; journal: string | null;
-  journals_done: number; journals_total: number; articles_added: number; vectors_added: number;
-  scheduled: boolean; next_run: string | null; error: string | null;
-  errors: { journal: string; phase: string; message: string }[];
-  warnings: { journal: string; message: string }[];
 }
 export function evidenceLabel(e: Pick<Entry, "evidence_basis" | "corpus_articles">) {
   if (e.evidence_basis === "semantic_articles") return `Semantic + article text evidence · ${e.corpus_articles} recent articles`;
@@ -73,7 +66,7 @@ export default function JournalFitPage() {
   const manuscripts = useQuery({ queryKey: ["manuscripts"], queryFn: () => api<Manuscript[]>("/manuscripts") });
   const journals = useQuery({ queryKey: ["journals"], queryFn: () => api<Journal[]>("/journals") });
   const model = useQuery({ queryKey: ["journal-model"], queryFn: () => api<{ available: boolean; model: string; dim: number }>("/corpus/models/status") });
-  const refresh = useQuery({ queryKey: ["corpus-refresh"], queryFn: () => api<Refresh>("/corpus/refresh/status"), refetchInterval: 3000 });
+  const refresh = useJournalRefresh();
   const fit = useQuery({
     queryKey: ["journal-fit", manuscript, top],
     queryFn: () => api<Entry[]>(`/recommend/${encodeURIComponent(manuscript)}?top=${top}`),
@@ -81,7 +74,7 @@ export default function JournalFitPage() {
   });
   const run = useMutation({
     mutationFn: () => post(`/corpus/refresh/run${refreshJournal ? `?journal_id=${encodeURIComponent(refreshJournal)}` : ""}`, {}),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["corpus-refresh"] }); qc.invalidateQueries({ queryKey: ["journal-fit"] }); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["corpus-refresh"] }); },
   });
   const data = fit.data ?? [];
   const active = data.filter((e) => e.policy_passed && !e.previously_rejected);
@@ -127,12 +120,13 @@ export default function JournalFitPage() {
     {tab === "corpus" && <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
       <h2 className="font-medium">Incremental corpus refresh</h2>
       <p className="mt-1 text-sm text-neutral-500">Fetch recent articles from OpenAlex/Crossref, enrich title-only records, and embed missing vectors locally with Specter2.</p>
+      <MetricNote configured={refresh.data?.jcr_configured} />
       {readOnly && <p className="mt-3 text-sm text-amber-600">Read-only mode — refresh and scheduling are disabled.</p>}
       <ErrorNote>{refresh.error?.message || run.error?.message || refresh.data?.error}</ErrorNote>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="min-w-56 flex-1 text-sm">Journal<Select value={refreshJournal} onChange={setRefreshJournal}
           options={{ "": "All active journals", ...Object.fromEntries((journals.data ?? []).filter(activeJournal).map((j) => [j.id, j.name])) }} /></label>
-        <button disabled={readOnly || refresh.data?.running || run.isPending} onClick={() => run.mutate()} className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50">Refresh corpus</button>
+        <button disabled={readOnly || refresh.data?.running || run.isPending} onClick={() => run.mutate()} className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50">Refresh articles{refresh.data?.jcr_configured && " & IF"}</button>
       </div>
       {refresh.data && <div className="mt-4 text-sm">
         <p role="status" className="font-medium">{refresh.data.message}</p>

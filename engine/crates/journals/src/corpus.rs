@@ -30,7 +30,7 @@ pub fn normalize_doi(doi:Option<&str>)->Option<String>{
     doi.filter(|s|!s.is_empty()).map(|s|s.replace("https://doi.org/","").to_lowercase())
 }
 pub fn crossref_article(v:&Value)->Value{
-    json!({"doi":v.get("DOI").cloned().unwrap_or(Value::Null),
+    json!({"doi":normalize_doi(v["DOI"].as_str()),
         "title":v["title"].as_array().and_then(|a|a.first()).cloned().unwrap_or(json!("")),
         "abstract":clean_abstract(v["abstract"].as_str().unwrap_or("")),
         "published_date":extract_date(&v["published"]),
@@ -45,8 +45,18 @@ pub fn openalex_article(v:&Value,require_abstract:bool)->Option<Value>{
         "topics":v["concepts"].as_array().map(|a|a.iter().take(5).map(|k|k.get("display_name").cloned().unwrap_or(json!(""))).collect::<Vec<_>>()).unwrap_or_default()}))
 }
 pub fn ingest(p:&Paths,journal:&str,articles:&[Value],model:Option<&str>)->Result<usize>{
+    ingest_checked(p, journal, articles, model, None)
+}
+pub(crate) fn ingest_checked(p:&Paths,journal:&str,articles:&[Value],model:Option<&str>,expected:Option<&Value>)->Result<usize>{
     ensure!(!p.read_only,"writes disabled");
+    if articles.is_empty(){return Ok(0);}
     let mut c=labui_lab::open(p)?;let tx=c.transaction()?;
+    if let Some(j)=expected {
+        ensure!(tx.prepare("SELECT 1 FROM journal WHERE id=? AND issn_electronic IS ? AND issn_print IS ?
+            AND json_extract(metadata_json,'$.active') IS NOT 0")?.exists(
+            rusqlite::params![journal,j["issn_electronic"].as_str(),j["issn_print"].as_str()])?,
+            "Journal identifiers changed during refresh. Please retry.");
+    }
     let now=Utc::now().to_rfc3339();let mut inserted=0;
     for a in articles{
         let doi=a["doi"].as_str();let title=a.get("title").and_then(Value::as_str).or_else(||(!a.as_object().unwrap().contains_key("title")).then_some(""));
@@ -102,24 +112,24 @@ pub fn embed(p:&Paths,journal:&str,vectors:&mut Vectors,encoder:&mut Encoder,pro
     Ok(count)
 }
 pub fn client()->Result<reqwest::Client>{
-    Ok(reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).user_agent("LabUI/1.0 (journal corpus retrieval)").build()?)
+    Ok(reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(std::time::Duration::from_secs(30)).user_agent("LabUI/1.0 (journal corpus retrieval)").build()?)
 }
 pub async fn fetch_crossref(http:&reqwest::Client,issn:&str,months:i64,limit:usize)->Result<Vec<Value>>{
     let cutoff=cutoff(months);let mut articles=Vec::new();let mut cursor="*".to_string();
     let per_page=limit.min(100);if per_page==0{return Ok(articles);}
     let mut seen=std::collections::HashSet::new();
     while articles.len()<limit{
-        ensure!(seen.insert(cursor.clone()),"Crossref cursor repeated before completion");
         let v:Value=http.get("https://api.crossref.org/works").query(&[
             ("filter",format!("issn:{issn},from-pub-date:{cutoff}")),("select","DOI,title,abstract,published,author,subject".into()),
             ("sort","published".into()),("order","desc".into()),("rows",per_page.to_string()),("cursor",cursor.clone()),
         ]).send().await?.error_for_status()?.json().await?;
         let items=v["message"]["items"].as_array().context("Crossref items missing")?;
-        if items.is_empty(){break;}
+        if items.is_empty() || items[0]["DOI"].as_str().is_some_and(|doi| !seen.insert(doi.to_owned())){break;}
         for item in items{let a=crossref_article(item);
+            if a["title"].as_str().is_none_or(str::is_empty){continue;}
             if a["published_date"].as_str().is_some_and(|d|d<cutoff.as_str()){continue;}articles.push(a);}
         cursor=v["message"]["next-cursor"].as_str().unwrap_or("").into();
-        if cursor.is_empty(){break;}
+        if cursor.is_empty() || items.len()<per_page{break;}
     }
     articles.truncate(limit);Ok(articles)
 }
@@ -165,8 +175,12 @@ mod tests{
         let root=std::env::temp_dir().join(format!("labui-corpus-{}",labui_lab::uuid_hex()));
         let p=Paths{db:root.join("db.sqlite"),attachments:root.join("attachments"),read_only:false};
         labui_lab::tracker::add_journal(&p,&json!({"id":"test","name":"Test"})).unwrap();
+        assert_eq!(ingest(&p,"test",&[],None).unwrap(),0);
+        assert!(labui_lab::tracker::list_journals(&p).unwrap()[0]["last_corpus_refresh"].is_null());
         let title=json!({"doi":"10.1234/abc","title":"Nanobubbles","abstract":"","keywords":["α","salt"],"topics":["Bubbles"],"published_date":"2026-12-01"});
-        assert_eq!(ingest(&p,"test",&[title.clone()],None).unwrap(),1);
+        let changed=json!({"issn_print":"0000-0000"});
+        assert!(ingest_checked(&p,"test",&[title.clone()],None,Some(&changed)).is_err());
+        assert_eq!(ingest_checked(&p,"test",&[title.clone()],None,Some(&json!({}))).unwrap(),1);
         assert_eq!(ingest(&p,"test",&[title.clone()],None).unwrap(),0);
         let mut full=title;full["abstract"]=json!("Long abstract.");
         assert_eq!(ingest(&p,"test",&[full],None).unwrap(),0);

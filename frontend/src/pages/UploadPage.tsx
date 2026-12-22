@@ -210,6 +210,8 @@ export default function UploadPage({ follow }: { follow: FollowLink }) {
       form.append("files", item.file, item.file.name);
       const xhr = new XMLHttpRequest();
       xhr.open("POST", "/api/rag/papers/upload");
+      const subscriber = document.documentElement.dataset.subscriber;
+      if (subscriber) xhr.setRequestHeader("X-LabUI-Workspace", subscriber);
       for (const [key, value] of Object.entries(authHeaders())) xhr.setRequestHeader(key, value);
       xhr.upload.onprogress = (event) => {
         if (!event.lengthComputable) return;
@@ -422,7 +424,7 @@ export default function UploadPage({ follow }: { follow: FollowLink }) {
                 </button>
               </div>
               <p className="settings-muted text-xs leading-relaxed">
-                The indexer polls every <span className="font-mono">{status?.auto_index_interval_seconds ?? 120}</span>s, parses new PDFs locally and adds their embeddings to the library.
+                {document.documentElement.dataset.subscriber ? "Uploaded PDF passages go to Altare for embedding. " : ""}The indexer polls every <span className="font-mono">{status?.auto_index_interval_seconds ?? 120}</span>s, parses new PDFs locally and adds their embeddings to the library.
               </p>
               {indexError && <p role="alert" className="mt-2 text-[11px]" style={{ color: "var(--danger)" }}>{indexError}</p>}
               <div className="mt-3 space-y-1 text-[11px]">

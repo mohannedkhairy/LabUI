@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, fileUrl, patch, post, upload, type ReadyResponse } from "../api";
 import { ErrorNote, Field, Modal, Select, TextArea, TextInput, inputClass } from "../components/labForm";
 import { blankDetails, ManuscriptDetails, manuscriptDetails } from "../components/ManuscriptDetails";
+import { importJcr } from "../../../submission_strategy/jfr/web/static/jcr-import.js";
 import { editJournal } from "../../../submission_strategy/jfr/web/static/journal-editor.js";
 import "../../../submission_strategy/jfr/web/static/journal-editor.css";
 import type {
@@ -923,6 +924,46 @@ function SubmissionDetailView({
 
 // ── Journals ────────────────────────────────────────────────────────────────
 
+interface Refresh {
+  jcr_configured: boolean; last_run: string | null;
+  running: boolean; phase: string; message: string; journal: string | null;
+  journals_done: number; journals_total: number; articles_added: number; vectors_added: number;
+  scheduled: boolean; next_run: string | null; error: string | null;
+  errors: { journal: string; phase: string; message: string }[];
+  warnings: { journal: string; message: string }[];
+}
+
+export function useJournalRefresh() {
+  const qc = useQueryClient();
+  const refresh = useQuery({
+    queryKey: ["corpus-refresh"],
+    queryFn: () => api<Refresh>("/corpus/refresh/status"),
+    refetchInterval: query => query.state.data?.running ? 2000 : 30000,
+  });
+  useEffect(() => {
+    if (!refresh.data?.running && refresh.data?.last_run) {
+      for (const key of ["journal-stats", "journals", "journal-fit"]) qc.invalidateQueries({queryKey: [key]});
+    }
+  }, [refresh.data?.running, refresh.data?.last_run, qc]);
+  return refresh;
+}
+
+export function MetricNote({ configured }: { configured?: boolean }) {
+  return <p className="my-2 text-xs text-neutral-500">
+    {configured === undefined ? "" : configured ? "Refresh checks Clarivate for the latest IF." :
+      "Automatic IF updates require a Clarivate Journals API key. Import a JCR CSV in the journal registry to update IFs offline."}
+  </p>;
+}
+
+function JournalMetrics({ journal }: { journal: Journal }) {
+  let meta;
+  try { meta = JSON.parse(journal.metadata_json || "{}"); } catch { meta = {}; }
+  return <span className="text-neutral-600 dark:text-neutral-300">
+    IF {journal.impact_factor ?? "—"}{journal.impact_factor != null &&
+      (typeof meta?.jcr_year === "number" ? ` (JCR ${meta.jcr_year})` : " (unverified)")}
+  </span>;
+}
+
 export function JournalsPanel({ readOnly }: { readOnly: boolean }) {
   const qc = useQueryClient();
   const [error, setError] = useState("");
@@ -975,20 +1016,19 @@ export function JournalsPanel({ readOnly }: { readOnly: boolean }) {
     onError: (e: Error) => setError(e.message),
   });
 
-  const refresh = useQuery({
-    queryKey: ["corpus-refresh"],
-    queryFn: () => api<{running: boolean; message: string; error: string | null}>("/corpus/refresh/status"),
-    refetchInterval: query => query.state.data?.running ? 2000 : false,
+  const picker = useRef<HTMLInputElement>(null);
+  const csv = useMutation({
+    mutationFn: (file: File) => importJcr(file, window.__LABUI__?.token),
+    onSuccess: () => {
+      for (const key of ["journals", "journal-fit", "journal-stats"]) qc.invalidateQueries({queryKey: [key]});
+    },
   });
+  const refresh = useJournalRefresh();
   const refreshOne = useMutation({
-    mutationFn: (id: string) => post("/corpus/refresh/run?journal_id=" + encodeURIComponent(id), {}),
+    mutationFn: (id: string) => post("/corpus/refresh/run" + (id ? "?journal_id=" + encodeURIComponent(id) : ""), {}),
     onSuccess: () => qc.invalidateQueries({queryKey: ["corpus-refresh"]}),
   });
-  useEffect(() => {
-    if (refresh.data?.running === false) {
-      for (const key of ["journal-stats", "journals", "journal-fit"]) qc.invalidateQueries({queryKey: [key]});
-    }
-  }, [refresh.data?.running, qc]);
+  const issues = [...(refresh.data?.errors ?? []), ...(refresh.data?.warnings ?? [])];
   const trash = useQuery({
     queryKey: ["journal-trash"],
     queryFn: () => api<{id: string; name: string; article_count: number}[]>("/trash/journals"),
@@ -1077,8 +1117,25 @@ export function JournalsPanel({ readOnly }: { readOnly: boolean }) {
       </section>
 
       <section className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+        <button disabled={readOnly || refreshOne.isPending || refresh.data?.running}
+          onClick={() => refreshOne.mutate("")}
+          className="rounded-lg bg-blue-600 px-3 py-2 text-sm text-white disabled:opacity-40">Refresh all active journals</button>
+        <button type="button" disabled={readOnly || csv.isPending} onClick={() => picker.current?.click()}
+          className="ml-3 text-sm text-blue-600 hover:underline disabled:opacity-40">Import JCR CSV</button>
+        <input hidden ref={picker} type="file" accept=".csv,text/csv" onChange={event => {
+          const file = event.target.files?.[0];
+          if (file) csv.mutate(file);
+          event.target.value = "";
+        }}/>
+        <p role="status" className="text-sm">{csv.isPending ? "Checking JCR matches…" : csv.data}</p>
+        <ErrorNote>{csv.error?.message}</ErrorNote>
+        <MetricNote configured={refresh.data?.jcr_configured} />
         <ErrorNote>{refreshOne.error?.message || refresh.error?.message || refresh.data?.error}</ErrorNote>
-        {(refresh.data?.running || refreshOne.isSuccess) && <p role="status" className="mb-2 text-sm">{refresh.data?.message}</p>}
+        {(refresh.data?.running || refresh.data?.last_run || refreshOne.isSuccess) && <p role="status" className="mb-2 text-sm">{refresh.data?.message}</p>}
+        {issues.length > 0 && <details className="mb-3 text-xs text-amber-700 dark:text-amber-400">
+          <summary className="cursor-pointer">{refresh.data?.errors.length} failed steps · {refresh.data?.warnings.length} notices</summary>
+          {issues.map((issue, i) => <p key={i}>{issue.journal} · {issue.message}</p>)}
+        </details>}
         <details className="mb-3 text-sm">
           <summary className="cursor-pointer font-medium">Journal trash ({trash.data?.length ?? 0})</summary>
           {trash.isLoading && <p>Loading…</p>}
@@ -1103,6 +1160,7 @@ export function JournalsPanel({ readOnly }: { readOnly: boolean }) {
                   <span className="ml-2 text-neutral-500">{j.publisher}</span>
                 </button>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
+                  <JournalMetrics journal={j} />
                   {j.is_fully_oa ? "Fully OA" : j.is_hybrid_oa ? "Hybrid" : "Subscription"}
                   {j.last_corpus_refresh && <span>· corpus {j.last_corpus_refresh.slice(0, 10)}</span>}
                   <button type="button" disabled={readOnly || move.isPending}
@@ -1119,7 +1177,7 @@ export function JournalsPanel({ readOnly }: { readOnly: boolean }) {
                     }}>Edit</button>
                   {activeJournal(j) && <button disabled={readOnly || refreshOne.isPending || refresh.data?.running}
                     onClick={() => refreshOne.mutate(j.id)}
-                    className="text-blue-600 hover:underline disabled:opacity-40">Refresh articles</button>}
+                    className="text-blue-600 hover:underline disabled:opacity-40">Refresh articles{refresh.data?.jcr_configured && " & IF"}</button>}
                   <button
                     disabled={readOnly || move.isPending}
                     onClick={() => {

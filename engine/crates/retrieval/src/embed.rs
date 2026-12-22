@@ -34,11 +34,15 @@ impl RemoteEncoder {
         }
         let mut out = Vec::with_capacity(texts.len());
         for batch in texts.chunks(8) {
-            let response = self
+            let request = self
                 .client
                 .post(format!("{}/embeddings", self.base_url))
-                .json(&json!({"model": self.model, "input": batch, "encoding_format": "float"}))
-                .send()
+                .json(&json!({"model": self.model, "input": batch, "encoding_format": "float"}));
+            let request = if std::env::var_os("LABUI_SUBSCRIBER_WORKER").is_some() {
+                anyhow::ensure!(self.base_url == "https://inference.altare.global/v1", "Unrecognized hosted embedding endpoint");
+                request.bearer_auth(std::env::var("LABUI_AI_KEY")?)
+            } else { request };
+            let response = request.send()
                 .await.context("Cannot reach the embedding server")?;
             anyhow::ensure!(response.status().is_success(), "Embedding server returned HTTP {}. Check the model and endpoint.", response.status().as_u16());
             let resp = response.json().await.context("Invalid embedding server response")?;
