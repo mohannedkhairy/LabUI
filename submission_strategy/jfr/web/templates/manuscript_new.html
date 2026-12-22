@@ -1,59 +1,55 @@
 {% extends "base.html" %}
-{% block title %}Add Manuscript{% endblock %}
-{% block heading %}Add Manuscript{% endblock %}
+{% block title %}Add manuscript{% endblock %}
+{% block heading %}Add manuscript{% endblock %}
 
 {% block content %}
 <div class="max-w-2xl">
   <form method="POST" action="/manuscripts/new"
-        class="bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark p-6 space-y-5">
+        class="tile space-y-5">
     {% if error %}
     <div class="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 rounded-lg px-4 py-3 text-sm">{{ error }}</div>
     {% endif %}
 
     <div>
-      <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">Manuscript ID <span class="text-ink-400 font-normal">(auto-generated if blank)</span></label>
-      <input name="ms_id" type="text" value="{{ ms.ms_id }}" placeholder="e.g. ms_my_study_2026"
-             class="w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
-    </div>
-
-    <div>
       <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">Title <span class="text-rose-500">*</span></label>
       <input name="title" type="text" value="{{ ms.title }}" required placeholder="Full manuscript title"
-             class="w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
+             class="field">
     </div>
 
     <div>
       <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">Abstract <span class="text-rose-500">*</span></label>
       <textarea name="abstract" required rows="7" placeholder="Paste the full abstract here…"
-                class="w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 resize-y">{{ ms.abstract }}</textarea>
+                class="field">{{ ms.abstract }}</textarea>
     </div>
 
     <div>
-      <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">Principal Claim <span class="text-rose-500">*</span></label>
+      <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">Main claim <span class="text-rose-500">*</span></label>
       <input name="principal_claim" type="text" value="{{ ms.principal_claim }}" required
              placeholder="One declarative sentence: what the paper proves."
-             class="w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
-      <p class="text-xs text-ink-400 mt-1">The scoring engine weights this separately from the abstract.</p>
+             class="field">
+      <p class="text-xs text-ink-400 mt-1">Journals are compared with this sentence as well as the abstract.</p>
     </div>
 
     <div>
       <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">Techniques</label>
       <input name="techniques" type="text" value="{{ ms.techniques }}" placeholder="e.g. spectroscopy, microscopy, simulation"
-             class="w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
-      <p class="text-xs text-ink-400 mt-1">Comma-separated. Used in the lexical scoring component.</p>
-    </div>
-
-    <div>
-      <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">BibTeX key <span class="text-ink-400 font-normal">(optional)</span></label>
-      <input name="bibtex_key" type="text" value="{{ ms.bibtex_key }}" placeholder="e.g. author2026keyword"
-             class="w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
+             class="field">
+      <p class="text-xs text-ink-400 mt-1">Separate them with commas. They are matched with the articles of each journal.</p>
     </div>
 
     {% include "_manuscript_details.html" %}
 
+    <details{% if ms.ms_id or ms.bibtex_key %} open{% endif %}>
+      <summary class="help-text cursor-pointer">Record ID and BibTeX key</summary>
+      <div class="field-row mt-3">
+        <label class="form-field"><span>Record ID, made for you if empty</span><input name="ms_id" type="text" class="field" value="{{ ms.ms_id }}" placeholder="ms_my_study_2026"></label>
+        <label class="form-field"><span>BibTeX key</span><input name="bibtex_key" type="text" class="field" value="{{ ms.bibtex_key }}" placeholder="author2026keyword"></label>
+      </div>
+    </details>
+
     <div class="flex gap-3 pt-2">
-      <button type="submit" class="bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-5 py-2 rounded-lg">Save Manuscript</button>
-      <a href="/manuscripts" class="text-ink-500 hover:text-ink-700 dark:hover:text-ink-200 text-sm font-medium px-5 py-2 rounded-lg border border-ink-200 dark:border-ink-700">Cancel</a>
+      <button type="submit" class="toolbar-btn btn-signal">Save manuscript</button>
+      <a href="/manuscripts" class="toolbar-btn">Cancel</a>
     </div>
   </form>
 </div>

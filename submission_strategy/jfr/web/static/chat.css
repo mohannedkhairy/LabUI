@@ -89,7 +89,7 @@
   .chat-mobile-nav button { min-height: 38px; font-size: 13px; }
   .chat-mobile-nav button[aria-pressed="true"] { background: var(--raised); color: var(--ink); font-weight: 600; }
   .chat-panels { display: flex; }
-  .chat-panels > * { display: none; flex: 1; }
+  .chat-panels > .panel { display: none; flex: 1; }
   .chat-panels[data-mobile-view="chat"] #chat-main,
   .chat-panels[data-mobile-view="sessions"] #chat-sessions,
   .chat-panels[data-mobile-view="sources"] #chat-sources { display: flex; }

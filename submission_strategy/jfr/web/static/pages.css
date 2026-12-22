@@ -1,0 +1,62 @@
+/* Manuscripts, journal recommendations and the paper reader. */
+.ms-list { display: grid; gap: 10px; }
+.ms-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
+.ms-row h2 { font-family: var(--font-display); font-size: 17px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
+.ms-row h2 a:hover { color: var(--signal-ink); }
+.ms-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 5px; font-size: 12.5px; color: var(--ink-muted); }
+.ms-claim { margin-top: 8px; font-size: 13.5px; line-height: 1.6; color: var(--ink-muted); max-width: 78ch; }
+.ms-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.ms-actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 767px) { .ms-row { grid-template-columns: 1fr; } }
+
+.rec-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.rec-side { display: grid; gap: 14px; }
+.rec-side h2 { font-size: 13.5px; font-weight: 600; }
+.rec-facts { display: grid; gap: 7px; font-size: 12.5px; line-height: 1.6; color: var(--ink-muted); }
+.rec-facts dt { color: var(--ink); font-weight: 500; }
+@media (max-width: 1023px) { .rec-layout { grid-template-columns: minmax(0, 1fr); } }
+
+.reader { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; }
+.reader-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.reader-bar .icon-btn { font-size: 16px; }
+.reader-page { display: flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--ink-muted); }
+.reader-page input { width: 46px; padding: 4px 6px; text-align: center; }
+.reader-bar .seg button { padding-inline: 10px; }
+.reader-bar label { white-space: nowrap; }
+.reader-bar select { width: auto; max-width: 220px; padding: 5px 8px; font-size: 12.5px; }
+.reader-links { margin-left: auto; display: flex; gap: 14px; }
+.reader-view { flex: 1; min-height: 0; overflow: auto; padding: 16px; background: var(--sunken); }
+.reader-side-head { padding: 12px 14px 8px; }
+.reader-side-head h2 { font-size: 13.5px; font-weight: 600; }
+.clip { padding: 10px 11px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; line-height: 1.55; }
+.clip + .clip { margin-top: 8px; }
+.clip-head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--ink-muted); }
+.clip img { margin-top: 6px; max-height: 170px; border-radius: 5px; border: 1px solid var(--line); }
+.clip blockquote { margin-top: 4px; padding-left: 9px; border-left: 2px solid var(--signal); overflow-wrap: anywhere; }
+.clip-note { margin-top: 6px; color: var(--ink-muted); }
+.clip-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.clip-tools .toolbar-btn { padding: 3px 8px; font-size: 11.5px; }
+.reader-tabs { display: none; }
+@media (max-width: 1023px) {
+  .reader { display: flex; }
+  .reader > .panel { flex: 1; }
+  .reader:not(.items) > .reader-side, .reader.items > .reader-main { display: none; }
+  .reader-tabs { display: flex; flex: none; margin-bottom: 8px; }
+  .reader-tabs button { min-height: 38px; }
+  .reader-bar :is(.icon-btn, .toolbar-btn, .seg button) { min-height: 38px; min-width: 38px; }
+  .reader-bar label { min-width: 0; max-width: 100%; flex: 1 1 100%; display: flex; align-items: center; gap: 8px; }
+  .reader-bar label select { flex: 1; max-width: none; min-width: 0; }
+  .reader-view { padding: 8px; }
+}
+
+.jr-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; margin-bottom: 22px; align-items: start; }
+#journal-table tr[hidden] { display: none; }
+@media (max-width: 767px) {
+  #journal-table, #journal-table tbody { display: block; }
+  #journal-table thead { display: none; }
+  #journal-table tr { display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 14px 16px; }
+  #journal-table td { padding: 0; text-align: left; }
+  #journal-table td:is(:first-child, :last-child) { flex: 1 0 100%; white-space: normal; }
+  #journal-table td:last-child button, #journal-table td:last-child a { padding-block: 8px; }
+  #journal-table td[data-label]:not([data-label=""])::before { content: attr(data-label); display: block; font-size: 11px; color: var(--ink-faint); }
+}

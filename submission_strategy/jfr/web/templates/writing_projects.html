@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Write{% endblock %}
 {% block heading %}Write{% endblock %}
-{% block subtitle %}<span id="proj-summary">Manuscript projects — sections, citations to your library, and the writing standard in one place</span>{% endblock %}
+{% block subtitle %}<span id="proj-summary">Draft in sections, with citations from your library</span>{% endblock %}
 {% block header_actions %}
   <button onclick="openComposer()" class="toolbar-btn btn-signal">
     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
@@ -41,6 +41,10 @@
                  border-radius: var(--radius-sm); color: var(--ink-faint); transition: color .15s, background-color .15s; }
   .icon-btn-sm:hover { color: var(--danger); background: var(--raised); }
 
+  #proj-trash li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+  #proj-trash li span { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+  #proj-trash small { color: var(--ink-muted); }
+
   /* ── Composer ──────────────────────────────────────────────────────── */
   .tmpl { text-align: left; padding: 11px 13px; border-radius: var(--radius); border: 1px solid var(--line);
           background: var(--raised); transition: border-color .15s, background-color .15s; }
@@ -62,7 +66,7 @@
   <div class="flex items-start justify-between gap-4 mb-4">
     <div>
       <div class="eyebrow mb-1">New manuscript</div>
-      <p class="text-[12.5px]" style="color: var(--ink-muted)">A project is a set of connected markdown sections with citations to your library and links between sections.</p>
+      <p class="text-[12.5px]" style="color: var(--ink-muted)">Each section is written on its own. The export joins them and numbers the references.</p>
     </div>
     <button onclick="closeComposer()" class="icon-btn-sm" title="Close" aria-label="Close">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -97,6 +101,11 @@
 <div id="projects-grid" class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
   <div class="col-span-full text-center text-sm py-12" style="color: var(--ink-faint)">Loading…</div>
 </div>
+
+<details id="proj-trash" class="mt-6" hidden>
+  <summary class="help-text" style="cursor: pointer">Trash</summary>
+  <ul></ul>
+</details>
 
 {% endblock %}
 
@@ -175,10 +184,11 @@ async function loadProjects() {
   }
   const words = projects.reduce((n, p) => n + (p.total_words || 0), 0);
   document.getElementById('proj-summary').textContent = projects.length
-    ? `${projects.length} manuscript${projects.length === 1 ? '' : 's'} · ${words.toLocaleString()} words written`
-    : 'Manuscript projects — sections, citations to your library, and the writing standard in one place';
+    ? `${labui.plural(projects.length, 'manuscript')} · ${labui.plural(words, 'word')}`
+    : 'Draft in sections, with citations from your library';
   document.getElementById('list-bar').style.display = projects.length < 4 ? 'none' : '';
   render();
+  loadTrash();
 }
 
 function setSort(s) {
@@ -243,7 +253,7 @@ function card(p) {
     </div>
     <div class="proj-foot">
       ${jfr}
-      <span class="font-mono text-[10.5px] truncate flex-1" style="color: var(--ink-faint)" title="${escapeHtml(p.slug)}">${escapeHtml(p.slug)}</span>
+      <span class="flex-1"></span>
       <button class="above icon-btn-sm" data-delete="${escapeHtml(p.id)}" title="Delete manuscript" aria-label="Delete ${escapeHtml(p.title)}">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
       </button>
@@ -253,10 +263,27 @@ function card(p) {
 
 async function deleteProject(id) {
   const p = projects.find(x => x.id === id);
-  if (!confirm(`Delete “${p ? p.title : id}” and all its sections? This cannot be undone.`)) return;
-  const r = await fetch('/api/rag/projects/' + encodeURIComponent(id), {method: 'DELETE'});
-  if (!r.ok) { alert('Delete failed'); return; }
+  try { await labui.api('/api/rag/projects/' + encodeURIComponent(id), undefined, 'DELETE'); }
+  catch (e) { alert('Delete failed: ' + e.message); return; }
+  labui.toast(`“${p ? p.title : id}” moved to the trash`, { seconds: 10, action: { label: 'Undo', run: () => restoreProject(id) } });
   loadProjects();
+}
+
+async function restoreProject(id) {
+  try { await labui.api('/api/rag/projects-trash/' + encodeURIComponent(id) + '/restore', {}); }
+  catch (e) { alert('Could not restore: ' + e.message); return; }
+  labui.toast('Manuscript restored', { kind: 'ok' });
+  loadProjects();
+}
+
+async function loadTrash() {
+  const { projects: trash } = await labui.api('/api/rag/projects-trash').catch(() => ({ projects: [] }));
+  const box = document.getElementById('proj-trash');
+  box.hidden = !trash.length;
+  box.querySelector('summary').textContent = `Trash · ${labui.plural(trash.length, 'manuscript')}`;
+  box.querySelector('ul').replaceChildren(...trash.map(t => labui.el('li', {},
+    labui.el('span', { textContent: t.title }), labui.el('small', { textContent: `removed for good in ${labui.plural(t.days_left, 'day')}` }),
+    labui.el('button', { type: 'button', className: 'toolbar-btn', textContent: 'Restore', onclick: () => restoreProject(t.id) }))));
 }
 
 document.addEventListener('click', (e) => {

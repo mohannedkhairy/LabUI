@@ -208,11 +208,16 @@
     .pl-bar > .flex-1 { display: none; }
     .fchip { padding: 7px 11px; }
     .pl-quick { flex-wrap: wrap; }
-    .pl-quick input { flex: 1 0 60%; }
+    .pl-quick input { order: -1; flex: 1 0 100%; padding-block: 6px; }
+    .pl-quick .kind-toggle { margin-right: auto; }
+    .pl-bar > div:last-child { flex: 1 0 100%; min-width: 0; }
+    #f-ms { flex: 1 1 0; min-width: 0; max-width: none !important; }
+    #f-q { flex: 1 1 0; min-width: 110px; width: auto !important; }
     .lrow { flex-wrap: wrap; gap: 4px 9px; padding: 11px 12px; }
     .lrow .t { flex: 1 0 60%; white-space: normal; overflow-wrap: anywhere; }
     .lrow .ctx { order: 5; max-width: 100%; flex-basis: 100%; padding-left: 22px; }
-    .month { min-width: 640px; }
+    .pill .t { -webkit-line-clamp: 1; word-break: break-all; font-size: 9.5px; }
+    .month .dow { letter-spacing: 0; padding-inline: 3px; }
     .prop { grid-template-columns: 92px minmax(0, 1fr); }
     #pl-drawer { inset: 0; width: auto; border-radius: 0; border: 0; }
     .check { width: 20px; height: 20px; }
@@ -243,7 +248,7 @@
     <button class="fchip" data-filter="experiment"><span class="dot"></span>Experiments</button>
     <button class="fchip" data-filter="task"><span class="dot"></span>Tasks</button>
     <button class="fchip" data-filter="done"><span class="dot"></span>Done</button>
-    <select id="f-ms" class="field" style="width: auto; padding: 4px 8px; font-size: 12px;" title="Filter by manuscript">
+    <select id="f-ms" class="field" style="width: auto; max-width: 240px; padding: 4px 8px; font-size: 12px;" title="Filter by manuscript">
       <option value="">All manuscripts</option>
       {% for m in manuscripts %}<option value="{{ m.id }}">{{ m.title[:48] }}</option>{% endfor %}
     </select>

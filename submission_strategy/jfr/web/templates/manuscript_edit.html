@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Edit Manuscript{% endblock %}
-{% block heading %}Edit Manuscript{% endblock %}
+{% block title %}Edit manuscript{% endblock %}
+{% block heading %}Edit manuscript{% endblock %}
 
 {% block content %}
 <div class="grid grid-cols-12 gap-5">
@@ -8,34 +8,33 @@
   <!-- ── Edit form (left, 7/12) ────────────────────────────── -->
   <div class="col-span-12 xl:col-span-7">
     <form method="POST" action="/manuscripts/{{ ms.id }}/edit"
-          class="bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark p-6 space-y-5">
+          class="tile space-y-5">
       <input type="hidden" name="base_revision" value="{{ ms.revision }}">
       {% if error %}
       <div class="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 rounded-lg px-4 py-3 text-sm">{{ error }}</div>
       {% endif %}
 
       <div>
-        <label class="block text-[11px] font-medium text-ink-400 mb-1 uppercase tracking-wider">Manuscript ID</label>
-        <p class="font-mono text-sm text-ink-500" id="ms-id">{{ ms.id }}</p>
-        <a class="text-xs underline" href="/research/chat?project=manuscript:{{ ms.id | urlencode }}" target="_blank" rel="noopener">Ask about saved manuscript</a>
+        <span class="help-text">Record <span class="font-mono" id="ms-id">{{ ms.id }}</span></span>
+        <a class="text-link ml-3" href="/research/chat?project=manuscript:{{ ms.id | urlencode }}" target="_blank" rel="noopener">Ask about this manuscript</a>
       </div>
 
       <div>
         <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">Title <span class="text-red-500">*</span></label>
         <input name="title" type="text" required value="{{ ms.title }}"
-               class="w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
+               class="field">
       </div>
 
       <div>
         <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">Abstract <span class="text-red-500">*</span></label>
         <textarea id="ms-abstract" name="abstract" required rows="8"
-                  class="w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 resize-y">{{ ms.abstract }}</textarea>
+                  class="field">{{ ms.abstract }}</textarea>
       </div>
 
       <div>
-        <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">Principal Claim <span class="text-red-500">*</span></label>
+        <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">Main claim <span class="text-red-500">*</span></label>
         <input id="ms-claim" name="principal_claim" type="text" required value="{{ ms.principal_claim }}"
-               class="w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
+               class="field">
         <p class="text-xs text-ink-400 mt-1">One declarative sentence stating what the paper proves.</p>
       </div>
 
@@ -44,23 +43,23 @@
         {% set techs = ms.techniques_json | from_json %}
         <input name="techniques" type="text" value="{{ techs | join(', ') }}"
                placeholder="e.g. spectroscopy, microscopy, simulation"
-               class="w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
+               class="field">
         <p class="text-xs text-ink-400 mt-1">Comma-separated.</p>
       </div>
 
       <div>
         <label class="block text-sm font-medium text-ink-700 dark:text-ink-200 mb-1">BibTeX key <span class="text-ink-400 font-normal">(optional)</span></label>
         <input name="bibtex_key" type="text" value="{{ ms.bibtex_key or '' }}"
-               class="w-full bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400">
+               class="field">
       </div>
 
       {% include "_manuscript_details.html" %}
 
       <div class="flex gap-3 pt-2">
         {% if stale %}<a href="/manuscripts/{{ ms.id }}/edit" class="underline">Reopen saved manuscript</a>{% endif %}
-        <button type="submit" {% if stale or ms.unreadable %}disabled{% endif %} class="bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-5 py-2 rounded-lg">Save Changes</button>
-        <a href="/manuscripts" class="text-ink-500 hover:text-ink-700 dark:hover:text-ink-200 text-sm font-medium px-5 py-2 rounded-lg border border-ink-200 dark:border-ink-700">Cancel</a>
-        <a href="/recommend?ms={{ ms.id }}" class="text-brand-600 dark:text-brand-300 hover:underline text-sm font-medium px-5 py-2 rounded-lg">Recommend journals →</a>
+        <button type="submit" {% if stale or ms.unreadable %}disabled{% endif %} class="toolbar-btn btn-signal">Save changes</button>
+        <a href="/manuscripts" class="toolbar-btn">Cancel</a>
+        <a href="/recommend?ms={{ ms.id }}" class="toolbar-btn">Find journals</a>
       </div>
     </form>
   </div>
@@ -69,7 +68,7 @@
   <div class="col-span-12 xl:col-span-5 space-y-5">
 
     <!-- Linked papers -->
-    <section class="bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark">
+    <section class="tile tile-flush">
       <header class="px-5 py-3 border-b border-ink-200 dark:border-ink-800 flex items-center justify-between">
         <h3 class="font-semibold text-sm">Linked papers</h3>
         <span class="text-[11px] text-ink-400 font-mono" id="linked-count">—</span>
@@ -80,9 +79,9 @@
     </section>
 
     <!-- Saved clips (figures/highlights attached to this manuscript) -->
-    <section class="bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark">
+    <section class="tile tile-flush">
       <header class="px-5 py-3 border-b border-ink-200 dark:border-ink-800 flex items-center justify-between">
-        <h3 class="font-semibold text-sm">Saved clips</h3>
+        <h3 class="font-semibold text-sm">Figures and highlights</h3>
         <span class="text-[11px] text-ink-400 font-mono" id="clips-count">—</span>
       </header>
       <div id="ms-clips" class="p-3 grid grid-cols-2 gap-2 max-h-96 overflow-y-auto scroll-thin">
@@ -91,7 +90,7 @@
     </section>
 
     <!-- Find supporting papers -->
-    <section class="bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 shadow-soft dark:shadow-soft-dark">
+    <section class="tile tile-flush">
       <header class="px-5 py-3 border-b border-ink-200 dark:border-ink-800 flex items-center justify-between">
         <h3 class="font-semibold text-sm">Find supporting papers</h3>
         <button onclick="findFromManuscript()" class="text-[11px] text-brand-600 dark:text-brand-300 hover:underline">Search from abstract</button>
@@ -100,8 +99,8 @@
         <div class="flex gap-2">
           <input id="find-q" type="text" placeholder="Search the indexed papers…"
                  onkeydown="if(event.key==='Enter') doFind()"
-                 class="flex-1 bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brand-400">
-          <button onclick="doFind()" class="bg-brand-600 hover:bg-brand-700 text-white text-sm px-4 rounded-lg">Search</button>
+                 class="field flex-1 min-w-0">
+          <button onclick="doFind()" class="toolbar-btn btn-signal">Search</button>
         </div>
         <div id="find-results" class="space-y-2 max-h-[28rem] overflow-y-auto scroll-thin">
           <div class="text-ink-400 text-center py-6 text-xs">Search by query, or use the manuscript abstract.</div>
@@ -178,7 +177,7 @@ async function loadLinked() {
 }
 
 async function unlinkPaper(linkId) {
-  if (!confirm('Remove this link?')) return;
+  if (!await labui.ask('The paper stays in your library.', { title: 'Remove this link?', confirm: 'Remove' })) return;
   await fetch('/api/rag/links/' + linkId, {method: 'DELETE'});
   loadLinked();
 }
@@ -228,7 +227,7 @@ function renderFindResult(r) {
         <select id="lt-${escapeAttr(r.paper_id)}" class="text-[11px] bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded px-1.5 py-1">
           ${LINK_TYPES.map(t => `<option value="${t}"${t === 'related' ? ' selected' : ''}>${t}</option>`).join('')}
         </select>
-        <button onclick="linkPaper('${escapeJs(r.paper_id)}')" class="text-[11px] bg-brand-600 hover:bg-brand-700 text-white px-2.5 py-1 rounded-md">Link</button>
+        <button onclick="linkPaper('${escapeJs(r.paper_id)}')" class="toolbar-btn btn-signal">Link</button>
         <a href="/research/paper/${encodeURIComponent(r.paper_id)}/view" target="_blank" class="text-[11px] text-ink-500 hover:text-brand-600 ml-auto">Read ↗</a>
       </div>
     </article>`;

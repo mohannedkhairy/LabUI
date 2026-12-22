@@ -93,6 +93,24 @@
     });
   }
 
+  // Ask for a line or a passage of text. Resolves to null when cancelled.
+  function askText(message, { title, value = '', placeholder = '', confirm = 'Save', multiline = false, optional = false } = {}) {
+    return new Promise(resolve => {
+      const input = el(multiline ? 'textarea' : 'input', { className: 'field', value, placeholder, ariaLabel: title, ...(multiline ? { rows: 6 } : { autocomplete: 'off' }) });
+      const form = el('form', { className: 'sheet-body' }, ...(message ? [el('p', { className: 'help-text', textContent: message })] : []), input,
+        el('div', { className: 'sheet-foot' }, el('button', { type: 'button', className: 'toolbar-btn', textContent: 'Cancel', onclick: () => dialog.close() }),
+          el('button', { type: 'submit', className: 'toolbar-btn btn-signal', textContent: confirm })));
+      const dialog = el('dialog', { className: 'sheet' }, el('div', { className: 'sheet-head' }, el('h2', { textContent: title })), form);
+      let answer = null;
+      form.onsubmit = e => { e.preventDefault(); if (!input.value.trim() && !optional) return input.focus(); answer = input.value.trim(); dialog.close(); };
+      dialog.onclose = () => { dialog.remove(); resolve(answer); };
+      document.body.append(dialog);
+      openSheet(dialog);
+      input.focus();
+      if (!multiline) input.select();
+    });
+  }
+
   // ── Quick add ────────────────────────────────────────────────────────────
   const add = document.getElementById('quick-add');
   const day = offset => { const d = new Date(); d.setDate(d.getDate() + offset); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -154,5 +172,5 @@
   });
 
   const plural = (n, one, many = one + 's') => `${Number(n || 0).toLocaleString()} ${Number(n) === 1 ? one : many}`;
-  window.labui = { toast, api, ask, quickAdd, openSheet, plural, el };
+  window.labui = { toast, api, ask, askText, quickAdd, openSheet, plural, el };
 })();

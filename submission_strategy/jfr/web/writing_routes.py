@@ -18,7 +18,7 @@ import sys
 import json
 import html
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
@@ -78,6 +78,8 @@ def _handle(fn):
     """Run a writing-lib call, mapping WritingError → 400/404."""
     try:
         return fn()
+    except wr.WritingConflict as e:
+        raise HTTPException(409, str(e))
     except WritingError as e:
         msg = str(e)
         raise HTTPException(404 if "not found" in msg else 400, msg)
@@ -115,6 +117,12 @@ class FileUpdate(BaseModel):
     content: Optional[str] = None
     page_style: Optional[str] = None
     layout: Optional[dict] = None
+    reason: Optional[Literal["edit", "ai", "conflict"]] = None
+    base_revision: Optional[str] = None     # revision of the text that this edit began from
+
+
+class VersionCreate(BaseModel):
+    content: str
 
 
 class OrderUpdate(BaseModel):
@@ -163,7 +171,19 @@ def projects_update(project_id: str, body: ProjectUpdate):
 def projects_delete(project_id: str):
     conn = _conn()
     _handle(lambda: wr.delete_project(conn, project_id))
-    return {"ok": True}
+    return {"ok": True, "days": wr.TRASH_DAYS}
+
+
+@router.get("/projects-trash")
+def projects_trash():
+    conn = _conn()
+    return {"projects": _handle(lambda: wr.list_trash(conn))}
+
+
+@router.post("/projects-trash/{project_id}/restore")
+def projects_restore(project_id: str):
+    conn = _conn()
+    return _handle(lambda: wr.restore_project(conn, project_id))
 
 
 # ── Files ─────────────────────────────────────────────────────────────────────
@@ -197,7 +217,8 @@ def files_update(project_id: str, slug: str, body: FileUpdate):
     conn = _conn()
     return _handle(lambda: wr.update_file(
         conn, project_id, slug, title=body.title, content=body.content,
-        page_style=body.page_style, layout=body.layout,
+        page_style=body.page_style, layout=body.layout, reason=body.reason or "edit",
+        base_revision=body.base_revision,
     ))
 
 
@@ -206,6 +227,35 @@ def files_delete(project_id: str, slug: str):
     conn = _conn()
     _handle(lambda: wr.delete_file(conn, project_id, slug))
     return {"ok": True}
+
+
+# ── Earlier versions ──────────────────────────────────────────────────────────
+
+@router.get("/projects/{project_id}/files/{slug}/versions")
+def versions_list(project_id: str, slug: str):
+    conn = _conn()
+    return _handle(lambda: {"versions": wr.list_versions(conn, project_id, slug),
+                            "deleted": wr.deleted_sections(conn, project_id)})
+
+
+@router.post("/projects/{project_id}/files/{slug}/versions", status_code=201)
+def versions_create(project_id: str, slug: str, body: VersionCreate):
+    """Keep a text that lost a conflict with another device."""
+    conn = _conn()
+    _handle(lambda: wr.add_version(conn, project_id, slug, body.content))
+    return {"ok": True}
+
+
+@router.get("/projects/{project_id}/versions/{version_id}")
+def versions_get(project_id: str, version_id: int):
+    conn = _conn()
+    return _handle(lambda: wr.get_version(conn, project_id, version_id))
+
+
+@router.post("/projects/{project_id}/versions/{version_id}/restore")
+def versions_restore(project_id: str, version_id: int):
+    conn = _conn()
+    return _handle(lambda: wr.restore_version(conn, project_id, version_id))
 
 
 # ── Project assets / figures ────────────────────────────────────────────────
