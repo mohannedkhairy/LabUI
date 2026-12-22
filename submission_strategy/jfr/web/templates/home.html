@@ -4,7 +4,7 @@
 {% block subtitle %}<span id="home-date"></span>{{ '{:,}'.format(d.rag_paper_count) }} paper{{ '' if d.rag_paper_count == 1 else 's' }} indexed · {{ d.in_progress_count }} manuscript{{ '' if d.in_progress_count == 1 else 's' }} in progress · {{ d.published_count }} published{% endblock %}
 {% block header_actions %}
   <a href="/research/upload" class="toolbar-btn">{{ module_icon('/research/upload', 14) }}Add papers</a>
-  <a href="/write" class="toolbar-btn btn-signal">{{ module_icon('/write', 14) }}Open the bench</a>
+  <a href="/write" class="toolbar-btn btn-signal">{{ module_icon('/write', 14) }}Write</a>
 {% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ asset('home.css') }}">{% endblock %}
 {% block content %}
@@ -55,6 +55,11 @@
     </div>
   </div>
 
+  <section class="tile tile-flush" id="agenda" hidden>
+    <div class="home-heading"><h2>This week</h2><a href="/plan">planner →</a></div>
+    <div id="agenda-days" class="agenda"></div>
+  </section>
+
   <div class="home-middle">
     <section class="tile tile-flush">
       <div class="home-heading"><h2>{{ 'Active submissions' if d.active_subs | rejectattr('current_state', 'equalto', 'under_review') | list else 'Out for review' }}</h2><a href="/submissions">all submissions →</a></div>
@@ -84,7 +89,7 @@
     <section class="tile tile-flush">
       <div class="home-heading"><h2>Conversations</h2><span class="font-mono">{{ d.chat_session_count }}</span></div>
       {% for item in d.chat_sessions %}
-      <a class="home-row" href="/research/chat?session={{ path_id(item.session_id) }}"><span class="home-clip">{{ item.title or 'Untitled' }}</span><span class="home-note">{{ item.agent_id or 'chat' }} · {{ item.turn_count or 0 }} turns</span></a>
+      <a class="home-row" href="/research/chat?session={{ path_id(item.session_id) }}"><span class="home-clip">{{ item.title or 'Untitled' }}</span><span class="home-note">{{ item.turn_count or 0 }} message{{ '' if item.turn_count == 1 else 's' }}</span></a>
       {% else %}<p class="home-empty"><a href="/research/chat">Ask your library something →</a></p>{% endfor %}
     </section>
     <section class="tile tile-flush">
@@ -97,12 +102,13 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script src="{{ asset('home.js') }}" defer></script>
 <script>
   // The reader's own clock decides the greeting, not the server's.
   (() => {
     const now = new Date(), hour = now.getHours();
     document.getElementById('home-greeting').textContent =
-      hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : hour < 22 ? 'Good evening' : 'Late one';
+      hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     document.getElementById('home-date').textContent =
       now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + ' · ';
   })();

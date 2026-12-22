@@ -6,12 +6,13 @@ the page. Nothing is created, and no AI model is called.
 import logging
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 
+from jfr import equipment
 from jfr.config import get_settings
 from jfr.db.schema import TERMINAL_STATES
 from jfr.tracker.state_machine import IS_PUBLISHED
@@ -94,6 +95,31 @@ def _library(data):
                         rag_chunk_count=conn.execute("SELECT count(*) FROM chunks").fetchone()[0])
 
 
+def agenda(day, days=7):
+    """What is due by `days` after `day`, late items first, plus running experiments."""
+    until = (day + timedelta(days=days)).isoformat()
+    items = []
+    with read_db(get_settings().db_path) as conn:
+        if conn is None:
+            return items
+        for r in rows(conn, """SELECT id,title,due_date,priority FROM task WHERE status!='done'
+                AND (due_date<=? OR (due_date IS NULL AND priority='high')) ORDER BY due_date IS NULL,due_date LIMIT 60""", (until,)):
+            items.append({"kind": "task", "id": r["id"], "title": r["title"], "date": r["due_date"],
+                          "note": "High priority" if r["priority"] == "high" else "",
+                          "href": "/plan?open=task:" + quote(r["id"], safe="")})
+        for r in rows(conn, """SELECT id,name,status,COALESCE(scheduled_for,ran_on) AS day FROM experiment
+                WHERE status='in_progress' OR (status='planned' AND scheduled_for<=?) ORDER BY day LIMIT 40""", (until,)):
+            running = r["status"] == "in_progress"
+            items.append({"kind": "experiment", "id": r["id"], "title": r["name"], "running": running,
+                          "date": r["day"][:10] if r["day"] else None, "note": "In progress" if running else "",
+                          "href": "/plan?open=experiment:" + quote(r["id"], safe="")})
+        if has_table(conn, "equipment"):
+            for r in equipment.due_by(conn, until):
+                items.append({"kind": "equipment", "id": r["id"], "title": r["name"], "date": r["due_on"],
+                              "note": r["reason"], "href": "/equipment/" + quote(r["id"], safe="")})
+    return sorted(items, key=lambda i: (i["date"] or "9999", i["kind"]))
+
+
 def _memory(data):
     with read_db(research_paths()["memory"]) as conn:
         if conn is None:
@@ -109,6 +135,7 @@ def _memory(data):
 
 def _notes(data):
     from config import NOTES_DIR
+    from jfr.web.rag_routes import _note_preview
     if not NOTES_DIR.is_dir():
         return
     files = sorted((path for path in NOTES_DIR.glob("*.md") if not path.name.startswith(".")),
@@ -126,7 +153,7 @@ def _notes(data):
             heading, _, body = body.partition("\n")
             title = heading[2:].strip() if title == path.stem else title
         data["recent_notes"].append({"id": path.stem, "title": title,
-                                     "preview": " ".join(body.split())[:140]})
+                                     "preview": _note_preview(title, body)[:140]})
 
 
 SECTIONS = (("Manuscripts", _manuscripts), ("Submissions", _submissions), ("Publishing counts", _publishing),
@@ -151,6 +178,12 @@ def snapshot():
 @router.get("/api/dashboard")
 def dashboard_data():
     return snapshot()
+
+
+@router.get("/api/dashboard/agenda")
+def dashboard_agenda(today: date | None = Query(None)):
+    """`today` is the reader's own date, which can differ from the server's."""
+    return {"items": agenda(today or date.today())}
 
 
 @router.get("/dashboard", response_class=HTMLResponse)

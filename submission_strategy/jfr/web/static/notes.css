@@ -45,8 +45,9 @@
 @media (max-width: 1023px) {
   .notes { display: flex; }
   .notes > * { flex: 1; }
-  .notes-page, .notes.reading .notes-list { display: none; }
-  .notes.reading .notes-page { display: flex; }
+  .notes:not(.reading) .notes-page, .notes.reading .notes-list { display: none; }
+  #note-status:empty { display: none; }
+  #folder-select { flex: 1; min-width: 0; max-width: none; }
   .notes-back { display: inline-flex; }
   .notes-bar { flex-wrap: wrap; padding: 8px 10px; }
   .notes-column { padding: 18px 16px 40px; }
