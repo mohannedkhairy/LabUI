@@ -1,5 +1,6 @@
 //! In-place registry edits. Never replace the journal or its linked records.
 use crate::{open, require_row, LResult, LabError, Paths};
+use chrono::{Datelike, Utc};
 use rusqlite::{types::Value as Sql, Connection, TransactionBehavior};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -68,7 +69,7 @@ pub fn edit(paths: &Paths, id: &str, body: &Value) -> LResult<Value> {
     let mut updates = Vec::new();
     for (key, value) in body.as_object().unwrap() {
         match key.as_str() {
-            "base_revision" => continue,
+            "base_revision" | "jcr_year" => continue,
             "impact_factor" => {
                 let n = match value {
                     Value::Null => Sql::Null,
@@ -95,6 +96,20 @@ pub fn edit(paths: &Paths, id: &str, body: &Value) -> LResult<Value> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if snapshot(&tx, id)?["revision"] != base {
         return Err(LabError::conflict("Another window changed this journal. Your edits are still here."));
+    }
+    if let Some(year) = body.get("jcr_year") {
+        let year = year.as_i64().filter(|y| (1997..i64::from(Utc::now().year())).contains(y)
+            && updates.len() == 1 && body["impact_factor"].is_number())
+            .ok_or_else(|| LabError::bad("A JCR import requires a report year and a numeric IF."))?;
+        if tx.execute("UPDATE journal SET metadata_json=json_set(metadata_json,'$.jcr_year',?)
+            WHERE id=? AND json_extract(metadata_json,'$.active') IS NOT 0
+            AND COALESCE(json_extract(metadata_json,'$.jcr_year'),0)<=?",
+            rusqlite::params![year, id, year])? == 0 {
+            return Err(LabError::bad("Journal inactive or already has a newer report."));
+        }
+    } else if ["impact_factor","issn_print","issn_electronic"].iter().any(|k| body.get(k).is_some()) {
+        tx.execute("UPDATE journal SET metadata_json=json_remove(metadata_json,'$.jcr_year')
+            WHERE id=? AND json_type(metadata_json,'$.jcr_year') IS NOT NULL", [id])?;
     }
     // Column names are allowlisted above. Only bind values for fields the user changed.
     let columns = updates.iter().map(|(k, _)| format!("{k}=?")).collect::<Vec<_>>().join(", ");

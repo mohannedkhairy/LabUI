@@ -33,17 +33,21 @@ export default function SettingsPage() {
     <h1 className="text-3xl">Settings</h1>
     {window.__LABUI__?.preferencesError && <p role="alert">{window.__LABUI__.preferencesError}</p>}
     <AppearanceSettings />
-    <GenerationSettings />
+    {ready.data?.subscription && <section className="settings-section space-y-2"><h2>Subscription</h2>
+      <p>Your plan includes a private library and hosted AI. Indexing PDFs sends passages to Altare for embeddings.</p>
+      <a className="settings-button inline-block" href="/account">Manage account and billing</a>
+    </section>}
+    <GenerationSettings hosted={ready.data?.subscription} />
     <ScoutSearchSettings />
-    <ModelSettings />
-    {ready.data && <section className="rounded-xl border border-neutral-200 p-4 text-sm dark:border-neutral-800">
+    {!ready.data?.subscription && <ModelSettings />}
+    {ready.data && !ready.data.subscription && <section className="rounded-xl border border-neutral-200 p-4 text-sm dark:border-neutral-800">
       <h2 className="font-medium">{ready.data.standalone ? "Independent desktop workspace" : "Existing library"}</h2>
       <p className="mt-1 text-neutral-500">{ready.data.standalone
         ? "Stored separately from the web edition. No previous library or records are imported automatically."
         : "This app is viewing the explicitly selected existing library."}</p>
       <p className="mt-2 break-all font-mono text-xs text-neutral-500">{ready.data.data_dir}</p>
     </section>}
-    {!desktop ? <p className="text-sm text-neutral-500">Tray, autostart, and signed updates are available in the desktop app, not server-mode browsers.</p> : <>
+    {ready.data?.subscription ? null : !desktop ? <p className="text-sm text-neutral-500">Tray, autostart, and signed updates are available in the desktop app, not server-mode browsers.</p> : <>
       <ErrorNote>{error}</ErrorNote>
       {notice && <p role="status" className="text-sm text-emerald-600">{notice}</p>}
       <section className="settings-section space-y-3 text-sm">

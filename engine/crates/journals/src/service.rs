@@ -5,7 +5,7 @@ use labui_core::Config;
 use labui_lab::{Paths,planner::rows};
 use serde_json::{json,Value};
 use std::sync::{Arc,Mutex,atomic::{AtomicBool,Ordering}};
-use super::{corpus,embedding,matching,vectors::Vectors};
+use super::{metrics,refresh,corpus,embedding,matching,vectors::Vectors};
 
 pub struct Journals {
     cfg:Config,encoder:Mutex<Option<embedding::Encoder>>,
@@ -17,7 +17,7 @@ impl Journals{
             state:Mutex::new(json!({"running":false,"phase":"idle","message":"Idle","journal":null,
                 "journals_done":0,"journals_total":0,"articles_added":0,"vectors_added":0,
                 "started_at":null,"finished_at":null,"last_run":null,"next_run":null,
-                "error":null,"errors":[],"warnings":[],"scheduled":false}))})
+                "error":null,"errors":[],"warnings":[],"scheduled":false,"jcr_configured":!metrics::key(cfg).is_empty()}))})
     }
     fn set(&self,values:Value){self.state.lock().unwrap().as_object_mut().unwrap().extend(values.as_object().unwrap().clone());}
     pub fn status(&self)->Value{self.state.lock().unwrap().clone()}
@@ -43,7 +43,7 @@ impl Journals{
         ensure!(self.cfg.allow_writes,"writes disabled: adopt the library in the setup wizard first");
         ensure!(!self.stopping.load(Ordering::SeqCst),"corpus refresh is stopping");
         if self.running.compare_exchange(false,true,Ordering::SeqCst,Ordering::SeqCst).is_err(){return Ok(false);}
-        self.set(json!({"running":true,"phase":"queued","message":"Journal refresh queued…"}));
+        self.set(json!({"running":true,"phase":"queued","error":null,"errors":[],"warnings":[],"message":"Journal refresh queued…"}));
         let this=self.clone();
         tokio::spawn(async move{
             if let Err(e)=this.refresh(journal).await{
@@ -71,36 +71,28 @@ impl Journals{
             "journals_total":journals.len(),"journals_done":0,"articles_added":0,"vectors_added":0,"started_at":now,
             "finished_at":null,"message":format!("Refreshing {} journal(s)…",journals.len())}));
         let http=corpus::client()?;let mut added=0;let mut embedded=0;let mut errors=Vec::<Value>::new();let mut warnings=Vec::<Value>::new();
+        let key=metrics::key(&self.cfg);
+        let mut factors=0;
         for (index,j) in journals.iter().enumerate(){
             ensure!(!self.stopping.load(Ordering::SeqCst),"LabUI stopped during corpus refresh");
             let id=j["id"].as_str().unwrap_or("").to_string();
-            let issn=j["issn_electronic"].as_str().filter(|s|!s.is_empty()).or(j["issn_print"].as_str().filter(|s|!s.is_empty()));
-            if let Some(issn)=issn{
-                self.set(json!({"journal":id,"phase":"fetching","message":format!("Fetching {id}…")}));
-                let fetch=async {
-                    let articles=if source=="crossref"{corpus::fetch_crossref(&http,issn,months,limit).await?}
-                        else{match corpus::fetch_openalex(&http,issn,months,limit,true).await{
-                            Ok(v)=>v,Err(e)=>{
-                                tracing::warn!("OpenAlex unavailable for {id}: {e}");
-                                warnings.push(json!({"journal":id,"message":"OpenAlex unavailable; tried Crossref: HTTPError"}));
-                                corpus::fetch_crossref(&http,issn,months,limit).await?
-                            }
-                        }};
-                    if articles.is_empty(){errors.push(json!({"journal":id,"phase":"fetching","message":"No recent articles returned"}));}
-                    added+=corpus::ingest(&paths,&id,&articles,None)?;
-                    if source!="crossref"{
-                        if let Some(coverage)=corpus::coverage(&http,issn,months).await.filter(|v|*v<0.6){
-                            let topup=corpus::fetch_openalex(&http,issn,months,limit,false).await?;
-                            let n=corpus::ingest(&paths,&id,&topup,None)?;added+=n;
-                            warnings.push(json!({"journal":id,"message":format!("OpenAlex abstract coverage {:.0}%; supplemented {n} title-only records",coverage*100.0)}));
-                        }
-                    }
-                    Ok::<_,anyhow::Error>(())
-                }.await;
-                if let Err(e)=fetch{errors.push(json!({"journal":id,"phase":"fetching","message":e.to_string()}));self.set(json!({"message":format!("{id}: fetch error: {e}")}));}
-            }else{
-                errors.push(json!({"journal":id,"phase":"fetching","message":"No ISSN configured"}));
-                self.set(json!({"journal":id,"message":format!("{id}: no ISSN, skipping fetch")}));
+            let ids=refresh::issns(j);
+            self.set(json!({"journal":id,"phase":"fetching","message":format!("Fetching {id}…")}));
+            let fetched=refresh::recent_articles(&http,&ids,&source,months,limit,j["last_corpus_refresh"].as_str()).await
+                .and_then(|(articles,notes)| {
+                    warnings.extend(notes.into_iter().map(|message|json!({"journal":id,"message":message})));
+                    corpus::ingest_checked(&paths,&id,&articles,None,Some(j))
+                });
+            match fetched {
+                Ok(n)=>added+=n,
+                Err(e)=>errors.push(json!({"journal":id,"phase":"fetching","message":e.to_string()})),
+            }
+            if !ids.is_empty() && !key.is_empty() {
+                self.set(json!({"phase":"metrics","message":format!("Checking JCR for {id}…")}));
+                match metrics::refresh(&http,&paths,j,&ids,&key).await {
+                    Ok(())=>factors+=1,
+                    Err(e)=>errors.push(json!({"journal":id,"phase":"JCR","message":format!("IF unchanged · {e}")})),
+                }
             }
             self.set(json!({"phase":"embedding","message":format!("Embedding {id}…"),"articles_added":added}));
             let this=self.clone();let id2=id.clone();
@@ -121,9 +113,10 @@ impl Journals{
             self.set(json!({"journals_done":index+1,"vectors_added":embedded,"articles_added":added,"errors":errors,"warnings":warnings}));
         }
         let now=Utc::now().to_rfc3339();
+        let jcr=if key.is_empty(){String::new()}else{format!(" · {factors} JCR impact factors")};
         self.set(json!({"running":false,"phase":if errors.is_empty(){"done"}else{"partial"},"journal":null,
             "errors":errors,"warnings":warnings,"finished_at":now,"last_run":now,
-            "message":format!("Refreshed {} journals — {added} new articles, {embedded} vectors; {} failed steps.",journals.len(),errors.len())}));
+            "message":format!("Checked {} journals · {added} new articles · {embedded} vectors{jcr} · {} failed steps",journals.len(),errors.len())}));
         Ok(())
     }
     pub async fn schedule(self:Arc<Self>){

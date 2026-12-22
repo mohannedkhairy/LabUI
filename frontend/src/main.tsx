@@ -12,6 +12,18 @@ const queryClient = new QueryClient({
 });
 
 async function start() {
+  const subscriber = document.documentElement.dataset.subscriber;
+  if (subscriber) {
+    const fetchRequest = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      if (url.origin === location.origin && url.pathname.startsWith("/api/")) {
+        request.headers.set("X-LabUI-Workspace", subscriber);
+      }
+      return fetchRequest(request);
+    };
+  }
   await loadNativePreferences();
   initializeAppearance();
   initializeGenerationModel();

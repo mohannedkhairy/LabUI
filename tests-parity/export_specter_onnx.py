@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 p = argparse.ArgumentParser()
+p.add_argument("--source", default="allenai/specter2_base", help="Cached model ID or downloaded snapshot directory")
 p.add_argument("--out", type=Path, required=True)
 p.add_argument("--extra-site", type=Path, help="Optional scratch site-packages providing onnx (keeps app venv unchanged)")
 a = p.parse_args()
@@ -20,7 +21,7 @@ import numpy as np
 import torch
 from sentence_transformers import SentenceTransformer
 
-model = SentenceTransformer("allenai/specter2_base", local_files_only=True)
+model = SentenceTransformer(a.source, local_files_only=True)
 model.eval()
 pool = model[1].get_config_dict()
 assert pool.get("pooling_mode") == "mean" or (pool.get("pooling_mode_mean_tokens") and not pool.get("pooling_mode_cls_token")), pool
