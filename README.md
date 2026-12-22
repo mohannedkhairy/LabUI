@@ -45,6 +45,14 @@ credentials, model weights, and local diagnostic reports stay outside Git.
 - **Writing citations** — type `@` for suggestions or `@cai` to find papers by
   author. Short author/year keys such as `@cai2024` link to the library; old keys
   remain valid. See [writing citations](docs/WRITING_CITATIONS.md).
+- **Writing safety** — the WebUI editor keeps earlier **versions** of each section with
+  marked changes, warns when another window has saved newer text, and holds deleted
+  manuscripts in a trash for 30 days. **Export** writes Word (optionally with line
+  numbers), PDF through the print dialog, web page, Markdown, and BibTeX.
+- **Library care** — folders, bulk moves, sorting, corrected paper details that survive a new
+  import, and missing years, journals and DOIs suggested from Crossref for your approval.
+- **Hosted edition** — a sign-in page, cloud AI providers, token usage, and backup and
+  restore in **Settings**. See [hosting on Altare](deploy/ALTARE.md).
 - **Markdown + LaTeX math** — chat answers, notes, and experiment results render Markdown with
   KaTeX, so inline `$E = mc^2$` and display `$$\frac{a}{b}$$` math typeset properly.
 - **Manuscripts** (`/manuscripts`) — add authors in byline order, one per line.

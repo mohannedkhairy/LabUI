@@ -21,7 +21,7 @@ async function load() {
     if (f.id === state.folder) b.setAttribute('aria-current', 'true');
     return b;
   }), ...(data.folders.some(f => f.id === state.folder) ? [el('button', { type: 'button', className: 'text-link library-new', textContent: 'Delete this folder', onclick: deleteFolder })] : []));
-  byId('folderPick').replaceChildren(...choices.map(f => el('option', { value: f.id, textContent: `${f.name} (${f.count})`, selected: f.id === state.folder })));
+  byId('folderPick').replaceChildren(...choices.map(f => el('option', { value: f.id, textContent: `${f.name} (${f.count})`, selected: f.id === state.folder })), el('option', { value: '+', textContent: 'New folder…' }));
   byId('bulkFolder').replaceChildren(el('option', { value: '', textContent: 'Move to…' }), el('option', { value: 'unfiled', textContent: 'Unfiled' }),
     ...data.folders.map(f => el('option', { value: f.id, textContent: f.name })));
 
@@ -81,7 +81,11 @@ byId('bulkFolder').onchange = async e => {
   if (!folder) return;
   try { await move([...state.selected], folder); toast(`${plural(state.selected.size, 'paper')} moved to ${name}`, { kind: 'ok' }); load(); } catch (error) { report(error); }
 };
-byId('folderPick').onchange = e => choose(e.target.value);
+byId('folderPick').onchange = async e => {
+  if (e.target.value !== '+') return choose(e.target.value);
+  const name = await labui.askText('Name of the folder', { title: 'New folder', confirm: 'Create' });
+  try { if (name) choose((await api('/api/rag/library/folders', { name })).id); else load(); } catch (error) { report(error); load(); }
+};
 byId('librarySort').onchange = e => { state.sort = e.target.value; state.page = 1; load(); };
 byId('previous').onclick = () => { state.page--; load(); };
 byId('next').onclick = () => { state.page++; load(); };

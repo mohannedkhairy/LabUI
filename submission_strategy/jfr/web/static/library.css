@@ -37,10 +37,10 @@ label.library-finding { display: flex; gap: 10px; cursor: pointer; }
 .library-progress i { display: block; height: 100%; background: var(--signal); transition: width .3s; }
 
 /* Without room for a third column, details open over the list. */
-@media (max-width: 1279px) { .library-layout { grid-template-columns: 180px minmax(0, 1fr); } .library-detail { display: none; } }
+@media (max-width: 1279px) { .library-layout { grid-template-columns: 180px minmax(0, 1fr); } .library-layout > .library-detail { display: none; } }
 @media (max-width: 1023px) {
   .library-layout { grid-template-columns: 1fr; }
-  .library-side { display: none; }
+  .library-layout > .library-side { display: none; }
   #folderPick { display: block; }
   .library-tools { flex-wrap: wrap; }
   .library-tools input { flex: 1 0 100%; }
