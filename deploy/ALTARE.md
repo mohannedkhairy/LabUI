@@ -34,7 +34,13 @@ data stay separate.
 The launcher reads `PORT` and the app's `ALTARE_URL`. Set `LABUI_PUBLIC_URL`
 to the exact HTTPS origin if using a custom domain. The proxy must preserve
 the original Host and send `X-Forwarded-Proto: https`. Use only the HTTPS
-address. A raw port or different hostname will be rejected. Run one process
+address. A raw port or different hostname will be rejected.
+
+If the HTTPS address shows `Use the configured HTTPS address.` and the proxy
+sends its own node name as Host, set `LABUI_PROXY_HOST` to that exact hostname
+(for example `us-dal03.altare.global`). This also accepts plain HTTP requests
+addressed to that node, so never enter the password on a raw `http://` port.
+Remove the variable once the proxy preserves Host and protocol. Run one process
 and one instance for SQLite and scheduled work.
 
 ## Check storage before adding real records

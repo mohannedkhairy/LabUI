@@ -7,6 +7,12 @@ from unittest.mock import patch
 
 from altare import configure
 from fastapi.testclient import TestClient
+from starlette.datastructures import Headers
+from starlette.responses import PlainTextResponse
+
+
+async def echo_host(scope, receive, send):
+    await PlainTextResponse(Headers(scope=scope)["host"])(scope, receive, send)
 
 
 def check(directory):
@@ -56,6 +62,21 @@ def check(directory):
             _refresh_worker([jid], source="crossref")
         assert get_status()["phase"] == "done", get_status()
         assert get_status()["articles_added"] == 1
+
+    # A hosting proxy that rewrites Host and reports http is accepted only when named.
+    node = {"Host": "node.example:26633", "X-Forwarded-Proto": "http"}
+    for setting, expected in (("", 403), ("node.example:26633", 200), ("node.example", 200),
+                              ("other.example", 403), ("node.example:1", 403)):
+        with patch.dict(os.environ, {"LABUI_PROXY_HOST": setting}):
+            proxied = TestClient(HostedAccess(echo_host), base_url=site)
+        response = proxied.get("/", headers=node, auth=("labui", password))
+        assert response.status_code == expected, setting
+        assert proxied.get("/", headers=node).status_code == (401 if expected == 200 else 403), setting
+        if expected == 200:
+            assert response.text == "labui.example"
+            post = proxied.post("/", auth=("labui", password),
+                                headers={**node, "Origin": "https://other.example"})
+            assert post.status_code == 403
 
     with TestClient(app, base_url=site) as client:
         client.auth = ("labui", password)
