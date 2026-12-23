@@ -1,23 +1,25 @@
 """
-LabUI appearance themes — palettes and font sets, compiled to static/themes.css.
+LabUI appearance themes — colours and font sets, compiled to static/themes.css.
 
     python3 submission_strategy/jfr/web/themes.py        # rewrite static/themes.css
 
 Every colour in the app resolves to a CSS variable, in two layers:
 
-  * Semantic tokens used by base.html's components and the page stylesheets:
-    --ground, --surface, --raised, --sunken, --ink, --ink-muted, --line,
-    --signal (the accent), --data (secondary), --live, … — one set for light
-    mode and one for dark.
+  * Semantic tokens used by the components and page stylesheets: --ground,
+    --surface, --raised, --sunken, --ink, --ink-muted, --line, --signal (the
+    accent) with --on-signal (text on it), --data (secondary), --live, … and
+    --nav, --nav-ink, … for the navigation. One set for light mode, one for dark.
   * Tailwind ramps (`bg-brand-600`, `text-ink-400`, `dark:bg-ink-900`…) read
-    --c-<name>-<step> as "R G B" channels, so utilities follow the palette and
+    --c-<name>-<step> as "R G B" channels, so utilities follow the theme and
     keep alpha modifiers (`bg-brand-500/20`). Ramps do not change with dark
     mode; templates pick a different step under `dark:` as Tailwind intends.
 
-A palette is chosen with `<html data-palette="…">` and a font set with
-`<html data-font="…">`; base.html sets both before first paint from
-localStorage. "bench" is the default and keeps its hand-tuned values exactly;
-the other palettes are generated in OKLCH so their ramps are perceptually even.
+A theme also sets the corner radius and names its plate, the picture made by plates.py. It is chosen
+with `<html data-palette="…">` and a font set with `<html data-font="…">`; _appearance.html sets
+both before first paint. Colours are made in OKLCH, and text colours are moved lighter or darker until
+they reach their contrast ratio on the surfaces they are used on (WCAG 2; tests/test_themes.py).
+
+The desktop app keeps its own copy of the earlier themes in frontend/src/reference.
 
 Stdlib only.
 """
@@ -84,6 +86,25 @@ def rgba(hexc: str, alpha: float) -> str:
     return f"rgba({channels(hexc).replace(' ', ',')},{alpha})"
 
 
+def luminance(hexc: str) -> float:
+    h = hexc.lstrip("#")
+    r, g, b = (_srgb_to_lin(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4))
+    return .2126 * r + .7152 * g + .0722 * b
+
+
+def contrast(a: str, b: str) -> float:
+    x, y = sorted((luminance(a), luminance(b)), reverse=True)
+    return (x + .05) / (y + .05)
+
+
+def readable(L: float, C: float, H: float, ratio: float, *grounds: str) -> str:
+    """The colour nearest to L that reaches `ratio` on every one of `grounds`."""
+    step = -.005 if luminance(grounds[0]) > .18 else .005
+    while 0 < L < 1 and min(contrast(oklch(L, C, H), g) for g in grounds) < ratio:
+        L += step
+    return oklch(L, C, H)
+
+
 # Lightness per ramp step, light → dark; chroma tapers at both ends.
 _RAMP_L = {50: .975, 100: .945, 200: .89, 300: .815, 400: .725, 500: .64,
            600: .555, 700: .475, 800: .395, 900: .325, 950: .235}
@@ -103,28 +124,44 @@ def neutral_ramp(hue: float, chroma: float) -> dict[int, str]:
     return {s: oklch(Ls[s], chroma * (1.6 if 300 <= s <= 700 else 1.0), hue) for s in STEPS}
 
 
-# ── Palettes ──────────────────────────────────────────────────────────────────
-# signal = the accent (buttons, active nav, links); data = the secondary colour
-# (measurements, your-own-text, positive states); neutral = (hue, chroma) of
-# the paper-and-ink greys.
+# ── Themes ────────────────────────────────────────────────────────────────────
+# Each theme is taken from something seen in the laboratory. nav = the colour of the navigation
+# (None: the same paper as the page); mark = the marker beside the open page; signal = the accent;
+# data = the secondary colour; neutral = (hue, chroma) of the greys; ground = lightness of the page;
+# corners = radius of cards and of controls, in px.
 
 PALETTES: dict[str, dict] = {
-    "bench":    {"label": "Bench",    "blurb": "Vermillion on warm paper",
-                 "signal": "#de4b2c", "data": "#0e7c6e", "live": "#8fa31e", "neutral": (75, .012)},
-    "sage":     {"label": "Sage",     "blurb": "Moss green on soft linen",
-                 "signal": "#3f7f52", "data": "#2a6f9e", "live": "#9a8f1e", "neutral": (135, .010)},
-    "harbor":   {"label": "Harbor",   "blurb": "Ink blue on cool grey",
-                 "signal": "#2c64c9", "data": "#0e8174", "live": "#7f9c1c", "neutral": (250, .012)},
-    "plum":     {"label": "Plum",     "blurb": "Violet on pale lilac-grey",
-                 "signal": "#7b4bd0", "data": "#16827a", "live": "#8fa31e", "neutral": (300, .010)},
-    "ochre":    {"label": "Ochre",    "blurb": "Amber on cream",
-                 "signal": "#b8650f", "data": "#2a7064", "live": "#7f9c1c", "neutral": (85, .020)},
-    "graphite": {"label": "Graphite", "blurb": "Monochrome, pencil on paper",
-                 "signal": "#33373d", "data": "#3f6c8c", "live": "#6f8a2a", "neutral": (260, .004)},
+    "film":         {"label": "Soap film",       "blurb": "Interference colours on deep petrol", "plate": "film",
+                     "nav": "#0a2a32", "mark": "#f4cf4e", "signal": "#b8226f", "data": "#0b7780", "live": "#5f8a12",
+                     "neutral": (205, .007), "ground": .948, "corners": (14, 9)},
+    "afm":          {"label": "Nanobubbles",     "blurb": "The gold height scale of an AFM", "plate": "afm",
+                     "nav": "#2b1006", "mark": "#f3ac34", "signal": "#a04a04", "data": "#566a10", "live": "#7a8a12",
+                     "neutral": (68, .010), "ground": .942, "corners": (5, 4)},
+    "laser":        {"label": "Green laser",     "blurb": "Tracked particles at 532 nm", "plate": "laser",
+                     "nav": "#03190f", "mark": "#33e58a", "signal": "#08743f", "data": "#3457b4", "live": "#4c9a1a",
+                     "neutral": (160, .006), "ground": .950, "corners": (9, 6)},
+    "cryo":         {"label": "Micrograph",      "blurb": "Black, white and square", "plate": "cryo",
+                     "nav": "#14171a", "mark": "#ffffff", "signal": "#1c2025", "data": "#41637a", "live": "#6f8a2a",
+                     "neutral": (250, .003), "ground": .945, "corners": (0, 0)},
+    "litmus":       {"label": "Litmus",          "blurb": "Acid red against alkaline blue", "plate": "litmus",
+                     "nav": "#8a1a3a", "mark": "#a9c1ff", "signal": "#2746b8", "data": "#b02550", "live": "#6d8b14",
+                     "neutral": (355, .008), "ground": .950, "corners": (20, 14)},
+    "permanganate": {"label": "Permanganate",    "blurb": "Violet sinking through water", "plate": "permanganate",
+                     "nav": "#380a47", "mark": "#ef9ff7", "signal": "#8a1da4", "data": "#0d766a", "live": "#6d8b14",
+                     "neutral": (315, .008), "ground": .948, "corners": (12, 8)},
+    "copper":       {"label": "Copper sulfate",  "blurb": "Crystal blue, sharp facets", "plate": "copper",
+                     "nav": "#08348a", "mark": "#a5dcff", "signal": "#0b5bcb", "data": "#0b776d", "live": "#5f8a12",
+                     "neutral": (248, .010), "ground": .948, "corners": (7, 5)},
+    "chroma":       {"label": "Filter paper",    "blurb": "White, quiet, ink in rings", "plate": "chroma",
+                     "nav": None, "mark": "#2358c8", "signal": "#0b7371", "data": "#a8336d", "live": "#6d8b14",
+                     "neutral": (200, .002), "ground": .972, "corners": (10, 8)},
+    "bench":        {"label": "Bench",           "blurb": "The earlier look: warm paper, vermillion", "plate": None,
+                     "nav": None, "mark": "#de4b2c", "signal": "#de4b2c", "data": "#0e7c6e", "live": "#8fa31e",
+                     "neutral": (75, .012), "ground": .935, "corners": (10, 6)},
 }
-DEFAULT_PALETTE = "bench"
+DEFAULT_PALETTE = "film"
 
-# Bench keeps the hand-tuned values it shipped with.
+# Bench keeps its hand-tuned values, with darker text on buttons and labels.
 _BENCH_RAMPS = {
     "ink":   ["#faf7f1", "#f1ebe1", "#e3dacb", "#c8bca8", "#9a9184", "#6e675d",
               "#4e4941", "#3a352e", "#262320", "#1a1815", "#100f0d"],
@@ -137,8 +174,8 @@ _BENCH_RAMPS = {
 }
 _BENCH_LIGHT = {
     "ground": "#efeae1", "surface": "#fbf8f3", "raised": "#ffffff", "sunken": "#f4efe6",
-    "stock": "#f4e7cd", "stock-line": "#ddcaa4", "ink": "#171512", "ink-muted": "#6e675d",
-    "ink-faint": "#9a9184", "line": "#e6dece", "line-firm": "#d3c8b6", "signal": "#de4b2c",
+    "stock": "#f4e7cd", "stock-line": "#ddcaa4", "ink": "#171512", "ink-muted": "#635c52",
+    "ink-faint": "#6d665b", "line": "#e6dece", "line-firm": "#d3c8b6", "signal": "#c9401f",
     "signal-ink": "#9e2d17", "signal-wash": "#fdf0ec", "data": "#0e7c6e", "data-wash": "#e6f5f2",
     "live": "#8fa31e", "live-wash": "#f7fae4", "warn": "#b8791b", "danger": "#c0392b",
     "grid": "rgba(23,21,18,0.055)",
@@ -146,114 +183,125 @@ _BENCH_LIGHT = {
 _BENCH_DARK = {
     "ground": "#0c0b0a", "surface": "#141210", "raised": "#1c1a16", "sunken": "#171512",
     "stock": "#241f17", "stock-line": "#453b28", "ink": "#f2ece2", "ink-muted": "#a79e90",
-    "ink-faint": "#7a7266", "line": "#2b2721", "line-firm": "#3c362d", "signal": "#ff6a45",
+    "ink-faint": "#8f8678", "line": "#2b2721", "line-firm": "#3c362d", "signal": "#ff6a45",
     "signal-ink": "#ff8f73", "signal-wash": "#2a1611", "data": "#2fbfac", "data-wash": "#0c2723",
     "live": "#c6db3a", "live-wash": "#232709", "warn": "#e3a53d", "danger": "#e8695c",
     "grid": "rgba(242,236,226,0.05)",
 }
 
 
-def _palette_tokens(p: dict) -> tuple[dict, dict, dict]:
+def _navigation(p: dict, sem: dict, dark: bool) -> dict:
+    if not p["nav"]:
+        return {"nav": sem["surface"], "nav-ink": sem["ink"], "nav-muted": sem["ink-muted"],
+                "nav-line": sem["line"], "nav-on": sem["raised"], "nav-mark": sem["signal"],
+                "nav-ok": sem["data"], "on-mark": sem["on-signal"]}
+    L, C, H = hex_to_oklch(p["nav"])
+    if dark:
+        L, C = min(L, .235), C * .72
+    nav, on = oklch(L, C, H), oklch(L + .085, C * 1.05, H)
+    return {"nav": nav, "nav-ink": oklch(.975, min(C, .02), H),
+            "nav-muted": readable(.80, min(C, .05), H, 4.6, nav, on),
+            "nav-line": oklch(L + .075, C * .9, H), "nav-on": on, "nav-mark": p["mark"],
+            "nav-ok": readable(.80, .12, 165, 4.6, nav, on), "on-mark": oklch(.17, min(C, .05), H)}
+
+
+def _palette_tokens(key: str) -> tuple[dict, dict, dict]:
     """→ (ramps, light semantic tokens, dark semantic tokens)."""
-    nh, nc = p["neutral"]
-    sL, sC, sH = hex_to_oklch(p["signal"])
-    dL, dC, dH = hex_to_oklch(p["data"])
-    lL, lC, lH = hex_to_oklch(p["live"])
-    n = lambda L, c=nc: oklch(L, c, nh)                       # noqa: E731
-    ramps = {
-        "ink": neutral_ramp(nh, nc),
-        "brand": ramp(p["signal"]),
-        "data": ramp(p["data"]),
-        "live": ramp(p["live"]),
-    }
-    ink_l = n(.2, nc * 1.5)
-    light = {
-        "ground": n(.935), "surface": n(.982), "raised": n(.997, nc * .4), "sunken": n(.955),
-        "stock": oklch(.955, min(sC, .1) * .3, sH), "stock-line": oklch(.86, min(sC, .1) * .5, sH),
-        "ink": ink_l, "ink-muted": n(.49, nc * 1.6), "ink-faint": n(.65, nc * 1.4),
-        "line": n(.905), "line-firm": n(.845),
-        "signal": p["signal"], "signal-ink": oklch(max(sL - .14, .25), sC, sH),
-        "signal-wash": oklch(.965, sC * .22, sH),
-        "data": p["data"], "data-wash": oklch(.965, dC * .25, dH),
-        "live": p["live"], "live-wash": oklch(.97, lC * .25, lH),
-        "warn": "#b8791b", "danger": "#c0392b",
-        "grid": rgba(ink_l, 0.055),
-    }
-    ink_d = n(.94, nc * .8)
-    # A near-black accent (graphite) cannot simply be lightened into a usable
-    # dark-mode accent; give it a light grey instead.
-    dark_sig = oklch(.80, sC, sH) if sL < .35 and sC < .03 else oklch(max(sL, .70), sC, sH)
-    dark = {
-        "ground": n(.135), "surface": n(.17), "raised": n(.205), "sunken": n(.185),
-        "stock": oklch(.235, min(sC, .1) * .35, sH), "stock-line": oklch(.34, min(sC, .1) * .5, sH),
-        "ink": ink_d, "ink-muted": n(.74, nc * 1.4), "ink-faint": n(.58, nc * 1.3),
-        "line": n(.27), "line-firm": n(.33),
-        "signal": dark_sig, "signal-ink": oklch(.82, sC * .8, sH),
-        "signal-wash": oklch(.24, sC * .35, sH),
-        "data": oklch(max(dL, .72), dC, dH), "data-wash": oklch(.23, dC * .35, dH),
-        "live": oklch(.84, lC, lH), "live-wash": oklch(.24, lC * .3, lH),
-        "warn": "#e3a53d", "danger": "#e8695c",
-        "grid": rgba(ink_d, 0.05),
-    }
+    p = PALETTES[key]
+    if key == "bench":
+        ramps, light, dark = _BENCH_RAMPS, dict(_BENCH_LIGHT), dict(_BENCH_DARK)
+    else:
+        nh, nc = p["neutral"]
+        (sL, sC, sH), (dL, dC, dH), (lL, lC, lH) = (hex_to_oklch(p[k]) for k in ("signal", "data", "live"))
+        n = lambda L, c=nc: oklch(L, c, nh)                       # noqa: E731
+        ramps = {"ink": neutral_ramp(nh, nc), "brand": ramp(p["signal"]), "data": ramp(p["data"]),
+                 "live": ramp(p["live"])}
+        g = p["ground"]
+        light = {
+            "ground": n(g), "surface": n(g + .016), "raised": "#ffffff", "sunken": n(g + .004),
+            "stock": oklch(.945, min(sC, .1) * .35, sH), "stock-line": oklch(.86, min(sC, .1) * .5, sH),
+            "ink": n(.22, nc * 2), "ink-muted": readable(.47, nc * 2, nh, 5.6, n(g)),
+            "ink-faint": readable(.55, nc * 2, nh, 4.5, n(g)),
+            "line": n(g - .048), "line-firm": n(g - .125),
+            "signal": p["signal"], "signal-wash": oklch(.955, sC * .22, sH),
+            "data-wash": oklch(.955, dC * .25, dH), "live-wash": oklch(.96, lC * .25, lH),
+        }
+        light["signal-ink"] = readable(sL, sC, sH, 5, light["ground"], light["signal-wash"])
+        light["data"] = readable(dL, dC, dH, 4.6, light["ground"], light["data-wash"])
+        light["live"] = readable(lL, lC, lH, 4.5, light["ground"], light["live-wash"])
+        # A near-black accent cannot simply be lightened into a dark-mode accent; it becomes white.
+        dark_sig = "#f1f3f5" if sL < .35 and sC < .03 else oklch(max(sL, .72), sC, sH)
+        dark = {
+            "ground": n(.188, nc * 1.6), "surface": n(.215, nc * 1.6), "raised": n(.248, nc * 1.7),
+            "sunken": n(.220, nc * 1.6),
+            "stock": oklch(.27, min(sC, .1) * .4, sH), "stock-line": oklch(.36, min(sC, .1) * .5, sH),
+            "ink": n(.955), "line": n(.315, nc * 1.6), "line-firm": n(.405, nc * 1.6),
+            "signal": dark_sig, "signal-wash": oklch(.29, sC * .40, sH),
+            "data-wash": oklch(.28, dC * .40, dH), "live-wash": oklch(.28, lC * .35, lH),
+        }
+        dark["ink-muted"] = readable(.76, nc * 1.6, nh, 6, dark["raised"])
+        dark["ink-faint"] = readable(.66, nc * 1.6, nh, 4.5, dark["raised"])
+        dark["signal-ink"] = readable(.78, sC * .85, sH, 5, dark["raised"], dark["signal-wash"])
+        dark["data"] = readable(.76, dC, dH, 4.6, dark["raised"], dark["data-wash"])
+        dark["live"] = readable(.82, lC, lH, 4.6, dark["raised"], dark["live-wash"])
+    for sem, is_dark in ((light, False), (dark, True)):
+        lit = contrast("#ffffff", sem["signal"]) >= 4.5
+        sem["on-signal"] = "#ffffff" if lit else oklch(.17, min(hex_to_oklch(sem["signal"])[1], .05),
+                                                       hex_to_oklch(sem["signal"])[2])
+        # Pressed and hovered accent: away from its own text, so the label stays readable.
+        L, C, H = hex_to_oklch(sem["signal"])
+        sem["signal-deep"] = oklch(L - .07 if lit else L + .06, C, H)
+        for name, L, C, H in (("warn", .55 if not is_dark else .80, .12, 72), ("danger", .53 if not is_dark else .74, .19 if not is_dark else .14, 25)):
+            sem[name] = readable(L, C, H, 4.8, sem["raised"] if is_dark else sem["ground"])
+        sem["ok"] = sem["data"]
+        sem["live"] = readable(*hex_to_oklch(sem["live"]), 4.5, sem["live-wash"], sem["raised" if is_dark else "ground"])
+        sem["grid"] = rgba(sem["ink"], .05)
+        sem.update(_navigation(p, sem, is_dark))
+        sem["shade"] = "rgba(0,0,0,.55)" if is_dark else rgba(oklch(.25, .03, p["neutral"][0]), .20)
     return ramps, light, dark
 
 
 # ── Font sets ─────────────────────────────────────────────────────────────────
-# `href` is a Google Fonts stylesheet (None = system fonts, nothing to load).
+# The files are in static/fonts and their @font-face rules in static/fonts.css (see static/fonts/README.md).
+# A browser downloads only the files a page uses. `width` is the font-stretch of headings,
+# `weight` their weight, `tight` their letter spacing.
 
 FONTS: dict[str, dict] = {
-    "editorial": {
-        "label": "Editorial", "blurb": "Fraunces · Public Sans · JetBrains Mono",
-        "sans": "'Public Sans', system-ui, sans-serif",
-        "display": "'Fraunces', Georgia, serif",
-        "mono": "'JetBrains Mono', ui-monospace, monospace",
-        "href": "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700"
-                "&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400"
-                "&family=JetBrains+Mono:wght@400;500;700&display=swap",
-    },
-    "system": {
-        "label": "System", "blurb": "Your Mac's own fonts — SF Pro, New York, SF Mono",
-        "sans": "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif",
-        "display": "ui-serif, 'New York', 'Iowan Old Style', Georgia, serif",
-        "mono": "ui-monospace, 'SF Mono', Menlo, monospace",
-        "href": None,
-    },
-    "classic": {
-        "label": "Classic", "blurb": "Source Serif · Inter · IBM Plex Mono",
-        "sans": "'Inter', system-ui, sans-serif",
-        "display": "'Source Serif 4', Georgia, serif",
-        "mono": "'IBM Plex Mono', ui-monospace, monospace",
-        "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700"
-                "&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700"
-                "&family=IBM+Plex+Mono:wght@400;500&display=swap",
-    },
+    "workbench": {
+        "label": "Workbench", "blurb": "Bricolage Grotesque with Hanken Grotesk",
+        "sans": "'Hanken Grotesk', system-ui, sans-serif", "display": "'Bricolage Grotesque', system-ui, sans-serif",
+        "mono": "'Spline Sans Mono', ui-monospace, monospace", "weight": 650, "tight": "-.022em"},
+    "instrument": {
+        "label": "Instrument", "blurb": "Archivo, wide in headings, with Martian Mono",
+        "sans": "'Archivo', system-ui, sans-serif", "display": "'Archivo', system-ui, sans-serif",
+        "mono": "'Martian Mono', ui-monospace, monospace", "weight": 640, "width": "122%", "tight": "-.02em"},
+    "journal": {
+        "label": "Journal", "blurb": "Source Serif, Sans and Code; full Greek",
+        "sans": "'Source Sans 3', system-ui, sans-serif", "display": "'Source Serif 4', Georgia, serif",
+        "mono": "'Source Code Pro', ui-monospace, monospace", "weight": 600, "tight": "-.015em"},
+    "reading": {
+        "label": "Reading room", "blurb": "Newsreader with Figtree",
+        "sans": "'Figtree', system-ui, sans-serif", "display": "'Newsreader', Georgia, serif",
+        "mono": "'Source Code Pro', ui-monospace, monospace", "weight": 500, "tight": "-.02em"},
     "plex": {
-        "label": "Plex", "blurb": "IBM Plex Serif · Sans · Mono — one engineered family",
-        "sans": "'IBM Plex Sans', system-ui, sans-serif",
-        "display": "'IBM Plex Serif', Georgia, serif",
-        "mono": "'IBM Plex Mono', ui-monospace, monospace",
-        "href": "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400"
-                "&family=IBM+Plex+Serif:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap",
-    },
+        "label": "Plex", "blurb": "IBM Plex Sans and Mono; Greek included",
+        "sans": "'IBM Plex Sans', system-ui, sans-serif", "display": "'IBM Plex Sans', system-ui, sans-serif",
+        "mono": "'IBM Plex Mono', ui-monospace, monospace", "weight": 600, "tight": "-.02em"},
     "readable": {
-        "label": "Readable", "blurb": "Literata · Atkinson Hyperlegible — built for legibility",
-        "sans": "'Atkinson Hyperlegible', system-ui, sans-serif",
-        "display": "'Literata', Georgia, serif",
-        "mono": "'IBM Plex Mono', ui-monospace, monospace",
-        "href": "https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400"
-                "&family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700"
-                "&family=IBM+Plex+Mono:wght@400;500&display=swap",
-    },
-    "modern": {
-        "label": "Modern", "blurb": "Space Grotesk · DM Sans · DM Mono",
-        "sans": "'DM Sans', system-ui, sans-serif",
-        "display": "'Space Grotesk', system-ui, sans-serif",
-        "mono": "'DM Mono', ui-monospace, monospace",
-        "href": "https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700"
-                "&family=Space+Grotesk:wght@500;600;700&family=DM+Mono:wght@400;500&display=swap",
-    },
+        "label": "Readable", "blurb": "Atkinson Hyperlegible, made for low vision",
+        "sans": "'Atkinson Hyperlegible Next', system-ui, sans-serif",
+        "display": "'Atkinson Hyperlegible Next', system-ui, sans-serif",
+        "mono": "'Atkinson Hyperlegible Mono', ui-monospace, monospace", "weight": 700, "tight": "-.01em"},
+    "editorial": {
+        "label": "Editorial", "blurb": "The earlier set: Fraunces with Public Sans",
+        "sans": "'Public Sans', system-ui, sans-serif", "display": "'Fraunces', Georgia, serif",
+        "mono": "'JetBrains Mono', ui-monospace, monospace", "weight": 500, "tight": "-.015em"},
+    "system": {
+        "label": "System", "blurb": "The fonts of this device; nothing to download",
+        "sans": "system-ui, -apple-system, 'Segoe UI', sans-serif", "display": "system-ui, -apple-system, 'Segoe UI', sans-serif",
+        "mono": "ui-monospace, 'SF Mono', Menlo, Consolas, monospace", "weight": 650, "tight": "-.02em"},
 }
-DEFAULT_FONT = "editorial"
+DEFAULT_FONT = "workbench"
 
 
 # ── CSS emission ──────────────────────────────────────────────────────────────
@@ -268,49 +316,44 @@ def _decls(ramps: dict, sem: dict | None) -> str:
     return ";".join(out)
 
 
+def _shape(p: dict) -> str:
+    card, control = p["corners"]
+    plate = f'url("/static/plates/{p["plate"]}.webp")' if p["plate"] else "none"
+    return f";--radius:{card}px;--radius-sm:{control}px;--plate:{plate}"
+
+
+def _font_decls(f: dict) -> str:
+    return (f'--font-sans:{f["sans"]};--font-display:{f["display"]};--font-mono:{f["mono"]};'
+            f'--display-weight:{f["weight"]};--display-width:{f.get("width", "100%")};--display-tight:{f["tight"]}')
+
+
 def build_css() -> str:
-    parts = [
-        "/* Generated by submission_strategy/jfr/web/themes.py — do not edit by hand. */",
-        # Bench is the default: plain :root / html.dark, lowest specificity.
-        f":root{{{_decls(_BENCH_RAMPS, _BENCH_LIGHT)}}}",
-        f"html.dark{{{_decls({}, _BENCH_DARK)}}}",
-    ]
+    parts = ["/* Generated by submission_strategy/jfr/web/themes.py — do not edit by hand. */"]
     for key, p in PALETTES.items():
-        if key == DEFAULT_PALETTE:
-            continue
-        ramps, light, dark = _palette_tokens(p)
+        ramps, light, dark = _palette_tokens(key)
         # html[data-palette] (0,1,1) beats html.dark (0,1,1) by source order;
         # html.dark[data-palette] (0,2,1) beats both.
-        parts.append(f'html[data-palette="{key}"]{{{_decls(ramps, light)}}}')
-        parts.append(f'html.dark[data-palette="{key}"]{{{_decls({}, dark)}}}')
-    # Font sets.
-    d = FONTS[DEFAULT_FONT]
-    parts.append(f":root{{--font-sans:{d['sans']};--font-display:{d['display']};--font-mono:{d['mono']}}}")
+        first = key == DEFAULT_PALETTE
+        parts.append(f'{":root" if first else f"""html[data-palette="{key}"]"""}{{{_decls(ramps, light)}{_shape(p)}}}')
+        parts.append(f'{"html.dark" if first else f"""html.dark[data-palette="{key}"]"""}{{{_decls({}, dark)}}}')
     for key, f in FONTS.items():
-        if key == DEFAULT_FONT:
-            continue
-        parts.append(f'html[data-font="{key}"]{{--font-sans:{f["sans"]};'
-                     f'--font-display:{f["display"]};--font-mono:{f["mono"]}}}')
+        parts.append(f'{":root" if key == DEFAULT_FONT else f"""html[data-font="{key}"]"""}{{{_font_decls(f)}}}')
     return "\n".join(parts) + "\n"
 
 
 def manifest() -> dict:
-    """What the appearance picker needs: names, blurbs, swatches, font hrefs."""
+    """What the appearance page and the scripts need: names, sample colours, font families."""
+    keep = ("ground", "raised", "line", "ink", "ink-faint", "signal", "on-signal", "data", "nav", "nav-ink", "nav-muted", "nav-on", "nav-mark")
     pals = {}
     for key, p in PALETTES.items():
-        if key == DEFAULT_PALETTE:
-            light, dark = _BENCH_LIGHT, _BENCH_DARK
-        else:
-            _, light, dark = _palette_tokens(p)
-        pals[key] = {"label": p["label"], "blurb": p["blurb"],
-                     "swatch": [light["surface"], light["signal"], light["data"], dark["surface"]]}
-    fonts = {k: {"label": f["label"], "blurb": f["blurb"], "href": f["href"],
-                 "sans": f["sans"], "display": f["display"]} for k, f in FONTS.items()}
-    return {"palettes": pals, "fonts": fonts,
+        _, light, dark = _palette_tokens(key)
+        pals[key] = {"label": p["label"], "blurb": p["blurb"], "plate": p["plate"], "corners": p["corners"],
+                     "light": {k: light[k] for k in keep}, "dark": {k: dark[k] for k in keep}}
+    return {"palettes": pals, "fonts": {k: dict(f) for k, f in FONTS.items()},
             "defaults": {"palette": DEFAULT_PALETTE, "font": DEFAULT_FONT}}
 
 
 if __name__ == "__main__":
     css = build_css()
     OUT.write_text(css, encoding="utf-8")
-    print(f"{OUT} — {len(PALETTES)} palettes, {len(FONTS)} font sets, {len(css):,} bytes")
+    print(f"{OUT} — {len(PALETTES)} themes, {len(FONTS)} font sets, {len(css):,} bytes")

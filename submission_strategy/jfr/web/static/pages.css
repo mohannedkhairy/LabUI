@@ -19,7 +19,7 @@
 .reader { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; }
 .reader-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
 .reader-bar .icon-btn { font-size: 16px; }
-.reader-page { display: flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--ink-muted); }
+.reader-page { display: flex; align-items: center; gap: 6px; font: 12px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink-muted); }
 .reader-page input { width: 46px; padding: 4px 6px; text-align: center; }
 .reader-bar .seg button { padding-inline: 10px; }
 .reader-bar label { white-space: nowrap; }
@@ -28,10 +28,10 @@
 .reader-view { flex: 1; min-height: 0; overflow: auto; padding: 16px; background: var(--sunken); }
 .reader-side-head { padding: 12px 14px 8px; }
 .reader-side-head h2 { font-size: 13.5px; font-weight: 600; }
-.clip { padding: 10px 11px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; line-height: 1.55; }
+.clip { padding: 10px 11px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 12.5px; line-height: 1.55; }
 .clip + .clip { margin-top: 8px; }
 .clip-head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--ink-muted); }
-.clip img { margin-top: 6px; max-height: 170px; border-radius: 5px; border: 1px solid var(--line); }
+.clip img { margin-top: 6px; max-height: 170px; border-radius: var(--radius-sm); border: 1px solid var(--line); }
 .clip blockquote { margin-top: 4px; padding-left: 9px; border-left: 2px solid var(--signal); overflow-wrap: anywhere; }
 .clip-note { margin-top: 6px; color: var(--ink-muted); }
 .clip-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
@@ -58,5 +58,5 @@
   #journal-table td { padding: 0; text-align: left; }
   #journal-table td:is(:first-child, :last-child) { flex: 1 0 100%; white-space: normal; }
   #journal-table td:last-child button, #journal-table td:last-child a { padding-block: 8px; }
-  #journal-table td[data-label]:not([data-label=""])::before { content: attr(data-label); display: block; font-size: 11px; color: var(--ink-faint); }
+  #journal-table td[data-label]:not([data-label=""])::before { content: attr(data-label); display: block; font-size: 11.5px; color: var(--ink-faint); }
 }

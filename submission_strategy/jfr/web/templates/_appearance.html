@@ -1,0 +1,18 @@
+{# Appearance before first paint: mode, theme, font set and layout choices, kept in this browser.
+   Themes and font sets come from jfr/web/themes.py. `always_dark` is for the lab display. #}
+<script>
+  window.LABUI_APPEARANCE = {{ appearance | tojson }};
+  (function () {
+    const root = document.documentElement, A = window.LABUI_APPEARANCE;
+    const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    if (get('labui-sidebar-collapsed') === 'true') root.classList.add('sidebar-collapsed');
+    const mode = get('labui-theme');                      // 'dark' | 'light' | null = follow the device
+    if ({{ always_dark | default(false) | tojson }} || (mode ? mode === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches)) root.classList.add('dark');
+    const look = get('labui-look'), type = get('labui-type');
+    if (look !== A.defaults.palette && A.palettes[look]) root.setAttribute('data-palette', look);
+    root.setAttribute('data-font', A.fonts[type] ? type : A.defaults.font);
+    for (const k of ['bg', 'corners', 'nav', 'density']) { const v = get('labui-look-' + k); if (/^\w+$/.test(v || '')) root.setAttribute('data-' + k, v); }
+  })();
+</script>
+<link rel="stylesheet" href="{{ asset('fonts.css') }}">
+<link rel="stylesheet" href="{{ asset('themes.css') }}">

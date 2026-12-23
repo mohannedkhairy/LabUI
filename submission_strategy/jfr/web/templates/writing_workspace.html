@@ -13,7 +13,7 @@
   body .CodeMirror-hints { z-index: 5000; max-width: min(560px, calc(100vw - 16px));
     background: var(--surface); color: var(--ink); border: 1px solid var(--line); font-family: var(--font-sans); }
   body .CodeMirror-hint { white-space: normal; padding: 8px 12px; line-height: 1.4; }
-  body .CodeMirror-hint strong { display: block; font-family: var(--font-mono); color: var(--signal); }
+  body .CodeMirror-hint strong { display: block; font-variant-numeric: tabular-nums; color: var(--signal); }
   body .CodeMirror-hint small { display: block; color: var(--ink-faint); margin-top: 3px; }
   li.CodeMirror-hint-active { background: var(--sunken); color: var(--ink); }
   .ref-doi  { color: var(--signal); text-decoration: none; font-size: 0.9em; }
@@ -66,13 +66,12 @@
   .sec-tab.active { background: color-mix(in srgb, var(--signal) 10%, transparent);
                     border-color: color-mix(in srgb, var(--signal) 34%, transparent);
                     color: var(--signal-ink); font-weight: 600; }
-  .dark .sec-tab.active { color: var(--signal); }
-  .sec-n { font-family: var(--font-mono); font-size: 10px; opacity: .6; }
+  .sec-n { font-variant-numeric: tabular-nums; font-size: 11.5px; opacity: .8; }
   .sec-t { overflow: hidden; text-overflow: ellipsis; }
   .sec-ctl { display: none; align-items: center; gap: 1px; margin-left: 3px; }
   .sec-tab.active .sec-ctl { display: inline-flex; }
-  .sec-ctl button { font-size: 11px; line-height: 1; padding: 2px 4px;
-                    border-radius: 4px; color: var(--ink-faint); }
+  .sec-ctl button { font-size: 11.5px; line-height: 1; padding: 2px 4px;
+                    border-radius: calc(var(--radius-sm) * .6); color: var(--ink-muted); }
   .sec-ctl button:hover { color: var(--signal); background: var(--raised); }
   .sec-ctl button.sec-del:hover { color: var(--danger); }
 
@@ -94,8 +93,9 @@
      a white editor sitting inside the dark theme. */
   #editor > .CodeMirror { height: 100%; }
   #editor .CodeMirror { background: transparent; color: var(--ink);
-                        font-family: var(--font-mono);
-                        font-size: 14px; line-height: 1.72; }
+                        font-family: var(--font-sans);
+                        font-size: 16px; line-height: 1.7; }
+  #editor :is(.cm-comment, .cm-math) { font-family: var(--font-mono); font-size: .9em; }
   #editor .CodeMirror-lines { padding: 26px 0 30vh; }        /* room to write past the fold */
   #editor .CodeMirror-gutters { background: transparent; border-right: 0; }
   #editor .CodeMirror-cursor { border-left: 2px solid var(--signal); }
@@ -107,15 +107,15 @@
   #editor .CodeMirror-vscrollbar { scrollbar-width: thin; scrollbar-color: var(--line-firm) transparent; }
   #editor .CodeMirror-vscrollbar::-webkit-scrollbar { width: 9px; }
   #editor .CodeMirror-vscrollbar::-webkit-scrollbar-track { background: transparent; }
-  #editor .CodeMirror-vscrollbar::-webkit-scrollbar-thumb { background: var(--line-firm); border-radius: 6px;
+  #editor .CodeMirror-vscrollbar::-webkit-scrollbar-thumb { background: var(--line-firm); border-radius: var(--radius-sm);
                                                             border: 2px solid transparent; background-clip: content-box; }
 
   /* Markdown tokens: same palette as the rendered preview, so source and
      output read as one document rather than two. */
-  #editor .cm-header  { color: var(--signal-ink); font-weight: 700; }
-  #editor .cm-header-1 { font-size: 1.26em; }
-  #editor .cm-header-2 { font-size: 1.13em; }
-  #editor .cm-header-3 { font-size: 1.04em; }
+  #editor .cm-header  { color: var(--ink); font-family: var(--font-display); font-weight: var(--display-weight); }
+  #editor .cm-header-1 { font-size: 1.5em; }
+  #editor .cm-header-2 { font-size: 1.26em; }
+  #editor .cm-header-3 { font-size: 1.1em; }
   #editor .cm-strong  { color: var(--ink); font-weight: 700; }
   #editor .cm-em      { font-style: italic; }
   #editor .cm-quote   { color: var(--data); font-style: italic; }
@@ -155,16 +155,16 @@
   .paper-preview.dot { background-image: radial-gradient(color-mix(in srgb, var(--ink) 28%, transparent) 1px, transparent 1px); background-size: 14px 14px; }
   .paper-preview.blank { background-image: none; }
   .paper-preview.tinted { background: var(--paper-bg); }
-  .paper-preview img { max-width: 100%; height: auto; display: block; margin: 1em auto; border-radius: 4px; }
+  .paper-preview img { max-width: 100%; height: auto; display: block; margin: 1em auto; border-radius: calc(var(--radius-sm) * .6); }
   .paper-preview figure { margin: 1.2em 0; text-align: center; break-inside: avoid; }
   .paper-preview figcaption { color: var(--ink-muted); font-size: .88em; margin-top: .45em; }
   .paper-preview .page-break { break-before: page; page-break-before: always; height: 0; margin: 0; }
   .layout-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .layout-grid label { display: flex; flex-direction: column; gap: 3px; }
-  .layout-grid label > span { font-size: 10px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .06em; }
+  .layout-grid label > span { font-size: 11.5px; color: var(--ink-faint);  }
   .layout-grid input, .layout-grid select { width: 100%; font-size: 12px; }
   .asset-list { display: flex; flex-wrap: wrap; gap: 6px; }
-  .asset-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border-radius: 6px; background: var(--sunken); color: var(--ink-muted); font-size: 11px; cursor: pointer; }
+  .asset-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border-radius: var(--radius-sm); background: var(--sunken); color: var(--ink-muted); font-size: 11.5px; cursor: pointer; }
   .asset-chip:hover { color: var(--signal); }
   .drawer-sub { padding: 9px 14px; border-bottom: 1px solid var(--line);
                 display: flex; align-items: center; gap: 8px; }
@@ -174,17 +174,16 @@
   .ph-move { padding: 11px 14px; border-bottom: 1px solid var(--line); }
   .ph-move h4 { font-family: var(--font-display); font-size: 13.5px; font-weight: 600; color: var(--ink);
                 display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin: 0 0 6px; }
-  .ph-move h4 .tag { font-family: var(--font-mono); font-size: 9px; letter-spacing: .1em; text-transform: uppercase;
-                     color: var(--ink-faint); font-weight: 500; white-space: nowrap; }
+  .ph-move h4 .tag { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-faint); font-weight: 500; white-space: nowrap; }
   .ph-pats { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
-  .ph-pat { font-family: var(--font-mono); font-size: 11px; text-align: left; padding: 2px 7px; border-radius: 4px;
+  .ph-pat { font-family: var(--font-mono); font-size: 11.5px; text-align: left; padding: 2px 7px; border-radius: calc(var(--radius-sm) * .6);
             background: var(--sunken); border: 1px solid var(--line); color: var(--ink); cursor: pointer; }
   .ph-pat:hover { border-color: var(--signal); color: var(--signal-ink); }
   .ph-mine, .ph-corpus { font-size: 12px; line-height: 1.5; padding: 3px 0 3px 9px; margin: 3px 0; cursor: pointer; }
   .ph-mine   { border-left: 2px solid var(--data); color: var(--ink); }
   .ph-corpus { border-left: 2px solid var(--line-firm); color: var(--ink-muted); font-family: var(--font-display); }
   .ph-mine:hover, .ph-corpus:hover { background: var(--sunken); }
-  .ph-src { font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-faint); }
+  .ph-src { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-faint); }
   .ph-mine .ph-src { color: var(--data); }
 
   #add-box[hidden] { display: none; }
@@ -194,13 +193,15 @@
   .tb-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .tb-rule  { flex: 0 0 1px; align-self: stretch; margin: 2px 2px; background: var(--line); }
 
+  #toolbar .tb-group .toolbar-btn { border-color: transparent; background: none; padding: 6px 8px; color: var(--ink-muted); gap: 5px; }
+  #toolbar .tb-group .toolbar-btn:hover:not(:disabled) { background: var(--signal-wash); color: var(--signal-ink); }
   .icon-btn { padding: 5px 7px; }
   .icon-btn.on { border-color: var(--signal); color: var(--signal);
                  background: color-mix(in srgb, var(--signal) 9%, transparent); }
 
   .picker-pop { position: absolute; z-index: 60; width: 380px; max-height: 380px;
                 display: flex; flex-direction: column; background: var(--raised);
-                border: 1px solid var(--line-firm); border-radius: 10px;
+                border: 1px solid var(--line-firm); border-radius: var(--radius);
                 box-shadow: 0 16px 40px -12px rgba(0,0,0,0.28); }
 
   /* ── Focus mode: the app chrome folds away, nothing else moves ─────────── */
@@ -314,8 +315,8 @@
         <div class="flex-1 min-w-0"></div>
 
         <div class="tb-group">
-        <span id="preview-words" class="font-mono text-[10px]" style="color: var(--ink-faint)">—</span>
-        <span id="save-status" class="text-[10px]" style="color: var(--ink-faint)">—</span>
+        <span id="preview-words" class="tabular-nums text-[11.5px]" style="color: var(--ink-faint)">—</span>
+        <span id="save-status" class="text-[11.5px]" style="color: var(--ink-faint)">—</span>
         </div>
         <button onclick="saveCurrent()" class="toolbar-btn btn-signal" title="Save (⌘S)">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-5 4l5-5m-5 5L14 4"/></svg>
@@ -363,7 +364,7 @@
       <div id="dp-standard" class="drawer-panel scroll-thin" hidden>
         <div class="drawer-sub">
           <span class="eyebrow flex-1">Writing standard</span>
-          <span id="skill-badge" class="font-mono text-[10px]" style="color: var(--ink-faint)">—</span>
+          <span id="skill-badge" class="tabular-nums text-[11.5px]" style="color: var(--ink-faint)">—</span>
         </div>
         <div id="audit-out" class="px-4 py-3 text-xs" style="color: var(--ink-muted)">
           Run an audit to score this section against ~76,000 words of published prose in the field.
@@ -374,13 +375,13 @@
       <div id="dp-phrases" class="drawer-panel scroll-thin" hidden>
         <div class="drawer-sub" style="flex-wrap: wrap">
           <span class="eyebrow flex-1">Phrases · <span id="ph-section">—</span></span>
-          <label class="text-[11px] flex items-center gap-1" style="color: var(--ink-muted)" title="Only moves you have used in your own style samples">
+          <label class="text-[11.5px] flex items-center gap-1" style="color: var(--ink-muted)" title="Only moves you have used in your own style samples">
             <input type="checkbox" id="ph-mine-only" onchange="renderPhrases()"> mine only
           </label>
           <input id="ph-q" type="search" class="field" placeholder="Filter moves, frames…" oninput="renderPhrases()"
                  style="padding: 4px 8px; font-size: 12px; flex-basis: 100%;">
         </div>
-        <div class="px-4 py-2 text-[11px] leading-relaxed" style="color: var(--ink-faint); border-bottom: 1px solid var(--line)">
+        <div class="px-4 py-2 text-[11.5px] leading-relaxed" style="color: var(--ink-faint); border-bottom: 1px solid var(--line)">
           Click a <span class="font-mono" style="color: var(--ink-muted)">frame</span> to insert it with its first blank selected.
           <span style="color: var(--data)">Teal</span> lines are your own sentences (from
           <a href="/research/style" style="color: var(--data)" class="hover:underline">Writing Style</a>) — the
@@ -439,7 +440,7 @@
             <input id="asset-upload" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple hidden onchange="uploadAssets(this.files)">
             <button class="toolbar-btn btn-signal" onclick="document.getElementById('asset-upload').click()">Upload images</button>
             <div id="asset-list" class="asset-list mt-2"><span class="text-xs" style="color:var(--ink-faint)">No images yet.</span></div>
-            <div class="text-[10.5px] leading-relaxed mt-2" style="color:var(--ink-faint)">Click an image to insert standard Markdown at the cursor. Dragging or pasting images into the editor does the same.</div>
+            <div class="text-[11.5px] leading-relaxed mt-2" style="color:var(--ink-faint)">Click an image to insert standard Markdown at the cursor. Dragging or pasting images into the editor does the same.</div>
           </div>
         </div>
       </div>
@@ -449,7 +450,7 @@
         <div class="p-4 space-y-3">
           <div class="flex items-center justify-between">
             <span class="eyebrow">Journal fit</span>
-            <span id="jfr-badge" class="text-[10px] font-mono" style="color: var(--ink-faint)">not linked</span>
+            <span id="jfr-badge" class="text-[11.5px] tabular-nums" style="color: var(--ink-faint)">not linked</span>
           </div>
           <div>
             <label class="eyebrow block mb-1">Principal claim</label>
@@ -461,7 +462,7 @@
             <input id="jfr-techniques" type="text" placeholder="e.g. NTA, zeta potential, MD simulation"
                    class="field" style="font-size: 12px;">
           </div>
-          <p class="text-[10.5px] leading-relaxed" style="color: var(--ink-faint)">
+          <p class="text-[11.5px] leading-relaxed" style="color: var(--ink-faint)">
             The manuscript tracker uses the project title, the <span class="font-mono">abstract</span> section
             (or the first section), the principal claim and techniques. Updating a linked manuscript replaces these fields.
           </p>
@@ -708,8 +709,8 @@ async function insertMath(display) {
 function setJfrBadge(msId) {
   const b = document.getElementById('jfr-badge');
   const lbl = document.getElementById('push-jfr-label');
-  if (msId) { b.textContent = msId; b.className = 'text-[10px] font-mono'; b.style.color = 'var(--data)'; lbl.textContent = 'Update manuscript'; }
-  else { b.textContent = 'not linked'; b.className = 'text-[10px] font-mono'; b.style.color = 'var(--ink-faint)'; lbl.textContent = 'Create manuscript'; }
+  if (msId) { b.textContent = msId; b.className = 'text-[11.5px] tabular-nums'; b.style.color = 'var(--data)'; lbl.textContent = 'Update manuscript'; }
+  else { b.textContent = 'not linked'; b.className = 'text-[11.5px] tabular-nums'; b.style.color = 'var(--ink-faint)'; lbl.textContent = 'Create manuscript'; }
 }
 
 function renderFilesPane() {
@@ -1035,7 +1036,7 @@ function updateLinksPanel() {
   if (!fileData) { citesEl.textContent = '—'; return; }
   const cited = (fileData.cites || []).map(pid => citeMap[pid]).filter(Boolean);
   citesEl.innerHTML = cited.length
-    ? cited.map(c => `<div class="flex items-start gap-1.5"><span class="cite-chip shrink-0">[${c.n}]</span><span class="min-w-0"><span class="truncate block">${escapeHtml(c.title || c.paper_id)}</span><span class="text-[10px] truncate block" style="color: var(--ink-faint)">${escapeHtml((c.authors || '') + (c.year ? ', ' + c.year : ''))}</span></span></div>`).join('')
+    ? cited.map(c => `<div class="flex items-start gap-1.5"><span class="cite-chip shrink-0">[${c.n}]</span><span class="min-w-0"><span class="truncate block">${escapeHtml(c.title || c.paper_id)}</span><span class="text-[11.5px] truncate block" style="color: var(--ink-faint)">${escapeHtml((c.authors || '') + (c.year ? ', ' + c.year : ''))}</span></span></div>`).join('')
     : '<span style="color: var(--ink-faint)">None yet — use the Cite button.</span>';
   linksEl.innerHTML = (fileData.links || []).length
     ? fileData.links.map(l => `<a href="#" onclick="selectFile('${l.slug}');return false" class="wikilink text-xs rounded-md px-2 py-1" style="background: var(--sunken)">${escapeHtml(l.label || l.slug)}</a>`).join('')
@@ -1102,7 +1103,7 @@ async function citeSearch(q) {
     box.innerHTML = d.papers.map(p => `
       <div class="picker-item" onclick="insertCite('${escapeHtml(p.citation_key || p.key || p.paper_id)}')">
         <div class="font-medium truncate">${escapeHtml(p.title || p.paper_id)} <span class="font-mono" style="color:var(--signal)">@${escapeHtml(p.citation_key || p.key || p.paper_id)}</span></div>
-        <div class="text-[10px] truncate" style="color: var(--ink-faint)">${escapeHtml((p.authors || '') + (p.year ? ', ' + p.year : ''))}</div>
+        <div class="text-[11.5px] truncate" style="color: var(--ink-faint)">${escapeHtml((p.authors || '') + (p.year ? ', ' + p.year : ''))}</div>
       </div>`).join('');
   } catch (e) { box.innerHTML = `<div class="p-3" style="color: var(--danger)">Search failed</div>`; }
 }
@@ -1404,10 +1405,10 @@ function renderAudit(d) {
     <div class="flex items-baseline gap-2 py-0.5">
       <span class="flex-1 truncate">${escapeHtml(label)}</span>
       <span class="font-mono" style="${verdictStyle(verdict)}">${val}</span>
-      <span class="font-mono text-[10px] w-20 text-right" style="color: var(--ink-faint)">${escapeHtml(target)}</span>
+      <span class="tabular-nums text-[11.5px] w-20 text-right" style="color: var(--ink-faint)">${escapeHtml(target)}</span>
     </div>`;
 
-  let html = `<div class="font-mono text-[10px] mb-2.5" style="color: var(--ink-faint)">${escapeHtml(d.summary)}</div>`;
+  let html = `<div class="tabular-nums text-[11.5px] mb-2.5" style="color: var(--ink-faint)">${escapeHtml(d.summary)}</div>`;
 
   html += `<div class="mb-3">
     <div class="eyebrow mb-1">Rhythm</div>
@@ -1422,14 +1423,14 @@ function renderAudit(d) {
     ${row('paragraph median', pl.median + 'w', c.paragraph_median_words + 'w',
           pl.median <= 180 ? 'ok' : 'high')}
     ${(sl.notes || []).map(n =>
-        `<div class="mt-1.5 text-[11px] leading-snug" style="color: var(--warn)">${escapeHtml(n)}</div>`).join('')}
+        `<div class="mt-1.5 text-[11.5px] leading-snug" style="color: var(--warn)">${escapeHtml(n)}</div>`).join('')}
   </div>`;
 
   if (sec) {
     html += `<div class="mb-3">
       <div class="eyebrow mb-1">${escapeHtml(sec.name)} profile</div>
       ${sec.rows.map(r => row(r.label, r.rate, (r.low ?? '-') + '–' + (r.high ?? '-'), r.verdict)).join('')}
-      ${sec.note ? `<div class="mt-1.5 text-[11px] leading-snug" style="color: var(--ink-faint)">${escapeHtml(sec.note)}</div>` : ''}
+      ${sec.note ? `<div class="mt-1.5 text-[11.5px] leading-snug" style="color: var(--ink-faint)">${escapeHtml(sec.note)}</div>` : ''}
     </div>`;
   }
 
@@ -1448,7 +1449,7 @@ function renderAudit(d) {
         <div class="mb-1.5 leading-snug">
           <span class="font-medium" style="color: var(--danger)">${escapeHtml(f.kind)}</span>
           <span style="color: var(--ink-faint)"> · ${escapeHtml(f.match)}</span>
-          <div class="text-[11px] mt-0.5" style="color: var(--ink-faint)">…${escapeHtml(f.context)}…</div>
+          <div class="text-[11.5px] mt-0.5" style="color: var(--ink-faint)">…${escapeHtml(f.context)}…</div>
         </div>`).join('')
       : '<div style="color: var(--data)">None.</div>'}
     ${flags.length > 25 ? `<div style="color: var(--ink-faint)">+${flags.length - 25} more</div>` : ''}
@@ -1460,7 +1461,7 @@ function renderAudit(d) {
     <div class="mt-1.5 space-y-1">
       ${op.map(o => `<div class="leading-snug"><span class="font-mono" style="color: var(--ink-faint)">${o.n}.</span> ${escapeHtml(o.text)}</div>`).join('')}
     </div>
-    <div class="mt-1.5 text-[11px] leading-snug" style="color: var(--ink-faint)">
+    <div class="mt-1.5 text-[11.5px] leading-snug" style="color: var(--ink-faint)">
       These should tell the section's argument on their own. If they do not, the problem is structural, not lexical.
     </div>
   </details>`;

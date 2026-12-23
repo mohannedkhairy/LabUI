@@ -8,30 +8,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LabUI Display</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23171512'/><circle cx='9' cy='14' r='4.5' fill='none' stroke='%23DE4B2C' stroke-width='1.6'/><circle cx='16' cy='8.5' r='2.6' fill='none' stroke='%230E7C6E' stroke-width='1.5'/><circle cx='17.5' cy='15.5' r='1.4' fill='%23DE4B2C'/></svg>">
+  <link rel="icon" href="{{ asset('icon-192.png') }}">
 
-  <!-- Pre-paint appearance, same contract as base.html (dark forced). -->
-  <script>
-    window.LABUI_APPEARANCE = {{ appearance | tojson }};
-    (function () {
-      const root = document.documentElement, A = window.LABUI_APPEARANCE;
-      const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-      const pal = get('labui-palette'), font = get('labui-font');
-      if (pal && A.palettes[pal]) root.setAttribute('data-palette', pal);
-      const f = (font && A.fonts[font]) ? font : A.defaults.font;
-      root.setAttribute('data-font', f);
-      if (A.fonts[f].href) {
-        const l = document.createElement('link');
-        l.rel = 'stylesheet'; l.href = A.fonts[f].href;
-        document.head.appendChild(l);
-      }
-    })();
-  </script>
-  <link rel="stylesheet" href="{{ asset('themes.css') }}">
+  {% with always_dark = true %}{% include "_appearance.html" %}{% endwith %}
 
   <style>
   /* Geometry only — every colour resolves to the shared theme tokens. */
-  :root { --radius: 14px; }
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
   body {
@@ -42,7 +24,7 @@
     overflow: hidden;
   }
 
-  /* Slow ambient drift, screensaver-style but calm enough to read. */
+  /* Slow ambient drift, calm enough to read over. */
   .glow {
     position: fixed; inset: -20%; z-index: 0; pointer-events: none;
     background:
@@ -65,12 +47,12 @@
 
   header { display: flex; align-items: baseline; justify-content: space-between; }
   .brand { display: flex; align-items: center; gap: 14px; }
-  .brand svg { width: 34px; height: 34px; }
-  .brand-name { font-family: var(--font-display); font-size: 26px; font-weight: 600; letter-spacing: .01em; }
-  .brand-sub { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: var(--ink-faint); }
+  .brand img { width: 40px; height: 40px; border-radius: var(--radius-sm); }
+  .brand-name { font-family: var(--font-display); font-size: 26px; font-weight: var(--display-weight); letter-spacing: var(--display-tight); }
+  .brand-sub { font-size: 13px; color: var(--ink-faint); }
   .clock { text-align: right; }
-  .clock-time { font-family: var(--font-mono); font-size: clamp(30px, 4.4vh, 44px); font-weight: 500; line-height: 1; }
-  .clock-date { font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-muted); margin-top: 6px; }
+  .clock-time { font-family: var(--font-display); font-variant-numeric: tabular-nums; font-size: clamp(30px, 4.4vh, 44px); font-weight: var(--display-weight); letter-spacing: var(--display-tight); line-height: 1; }
+  .clock-date { font-size: 13px; color: var(--ink-muted); margin-top: 6px; }
 
   main {
     flex: 1; min-height: 0;
@@ -85,21 +67,26 @@
     padding: clamp(16px, 2.4vh, 28px) clamp(18px, 1.8vw, 30px);
   }
   .panel-label {
-    font-size: 12px; letter-spacing: .24em; text-transform: uppercase;
+    font-size: 14.5px; font-weight: 600;
     color: var(--ink-faint); display: flex; align-items: center; gap: 10px;
   }
 
   /* ── Extraction hero ─────────────────────────────────────── */
-  #hero { flex: 0 0 auto; }
+  #hero { flex: 0 0 auto; position: relative; isolation: isolate; overflow: hidden; background: var(--nav); border-color: var(--nav-line);
+    --ink: var(--nav-ink); --ink-muted: var(--nav-muted); --ink-faint: var(--nav-muted); --line: var(--nav-line);
+    --live: var(--nav-ok); --sunken: color-mix(in srgb, var(--nav) 72%, transparent); --signal: var(--nav-mark); color: var(--ink); }
+  #hero::before, #hero::after { content: ""; position: absolute; inset: 0; z-index: -1; }
+  #hero::before { background: var(--plate, none) right center / cover; filter: brightness(.8); }
+  #hero::after { background: linear-gradient(90deg, var(--nav) 34%, color-mix(in srgb, var(--nav) 55%, transparent) 66%, color-mix(in srgb, var(--nav) 15%, transparent)); }
   .hero-top { display: flex; justify-content: space-between; align-items: center; }
-  .live { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--live); }
+  .live { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--live); }
   .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--live); animation: pulse 2.4s ease-in-out infinite; }
   .live.idle { color: var(--ink-faint); }
   .live.idle .live-dot { background: var(--ink-faint); animation: none; }
   @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
   .hero-num {
-    font-family: var(--font-display); font-weight: 600;
+    font-family: var(--font-display); font-weight: var(--display-weight);
     font-size: clamp(56px, 10.5vh, 108px); line-height: 1.04;
     margin-top: clamp(6px, 1vh, 12px);
   }
@@ -108,24 +95,24 @@
   .progress { margin-top: clamp(10px, 1.8vh, 20px); }
   .progress-track { height: 12px; border-radius: 6px; background: var(--sunken); border: 1px solid var(--line); overflow: hidden; }
   .progress-fill { height: 100%; width: 0; background: var(--signal); border-radius: 6px; transition: width 1.2s cubic-bezier(.4, 0, .2, 1); }
-  .progress-caption { display: flex; justify-content: space-between; margin-top: 8px; font-family: var(--font-mono); font-size: 14px; color: var(--ink-muted); }
+  .progress-caption { display: flex; justify-content: space-between; margin-top: 8px; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--ink-muted); }
 
   .hero-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: clamp(12px, 2vh, 22px); }
-  .stat { background: var(--sunken); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
-  .stat-num { font-family: var(--font-mono); font-size: clamp(22px, 3.4vh, 32px); font-weight: 500; }
-  .stat-label { font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--ink-faint); margin-top: 4px; }
+  .stat { background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 16px; }
+  .stat-num { font-family: var(--font-display); font-variant-numeric: tabular-nums; font-size: clamp(22px, 3.4vh, 32px); font-weight: var(--display-weight); }
+  .stat-label { font-size: 13.5px; color: var(--ink-faint); margin-top: 4px; }
 
-  .job-line { margin-top: clamp(10px, 1.6vh, 16px); font-family: var(--font-mono); font-size: 14px; color: var(--ink-muted); min-height: 1.4em; }
+  .job-line { margin-top: clamp(10px, 1.6vh, 16px); font-variant-numeric: tabular-nums; font-size: 14px; color: var(--ink-muted); min-height: 1.4em; }
   .job-line.error { color: var(--danger); }
 
   /* ── Latest finding ticker ───────────────────────────────── */
   #ticker-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .ticker-head { display: flex; justify-content: space-between; align-items: center; }
-  .ticker-count { font-family: var(--font-mono); font-size: 12px; color: var(--ink-faint); }
+  .ticker-count { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--ink-faint); }
   #ticker { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: clamp(6px, 1.2vh, 12px); transition: opacity .3s ease; }
   #ticker.fade { opacity: 0; }
   .claim-pair { font-family: var(--font-display); font-size: clamp(24px, 4.2vh, 40px); font-weight: 600; line-height: 1.18; }
-  .claim-relation { font-family: var(--font-mono); font-size: clamp(15px, 2.4vh, 21px); font-weight: 500; margin: 2px 0; }
+  .claim-relation { font-variant-numeric: tabular-nums; font-size: clamp(15px, 2.4vh, 21px); font-weight: 500; margin: 2px 0; }
   .claim-relation.increases { color: var(--data); }
   .claim-relation.decreases { color: var(--warn); }
   .claim-relation.no_detected_effect { color: var(--ink-muted); }
@@ -141,9 +128,9 @@
 
   /* ── Right column ────────────────────────────────────────── */
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: clamp(10px, 1.6vh, 16px); }
-  .tile { background: var(--sunken); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .tile { background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 16px; }
   .tile-num { font-family: var(--font-display); font-size: clamp(26px, 4.4vh, 40px); font-weight: 600; line-height: 1.1; }
-  .tile-label { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-faint); margin-top: 2px; }
+  .tile-label { font-size: 13.5px; color: var(--ink-faint); margin-top: 2px; }
 
   #lab-panel { flex: 0 1 auto; min-height: 0; overflow: hidden; }
   .lab-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: clamp(10px, 1.6vh, 16px); }
@@ -153,7 +140,7 @@
   .lab-list { margin-top: clamp(10px, 1.8vh, 18px); display: flex; flex-direction: column; gap: 8px; }
   .lab-item { display: flex; justify-content: space-between; gap: 12px; font-size: clamp(13px, 1.9vh, 16px); border-top: 1px solid var(--line); padding-top: 8px; }
   .lab-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lab-item-meta { font-family: var(--font-mono); font-size: .85em; color: var(--ink-faint); flex-shrink: 0; }
+  .lab-item-meta { font-variant-numeric: tabular-nums; font-size: .85em; color: var(--ink-faint); flex-shrink: 0; }
   .lab-item-meta.overdue { color: var(--danger); }
   .lab-empty { color: var(--ink-faint); font-size: 14px; margin-top: 12px; }
 
@@ -161,11 +148,11 @@
   #bubble-panel { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
   #bubble-canvas { flex: 1; min-height: 0; width: 100%; }
   .bubble-readout {
-    font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-faint);
+    font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--ink-faint);
     margin-top: 8px; min-height: 1.4em;
   }
 
-  footer { display: flex; justify-content: space-between; gap: 16px; font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-faint); }
+  footer { display: flex; justify-content: space-between; gap: 16px; font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--ink-faint); }
   footer .warn { color: var(--warn); }
 
   /* ── Offline overlay ─────────────────────────────────────── */
@@ -186,7 +173,7 @@
     header { align-items: center; gap: 12px; }
     .brand-sub { display: none; }
     .clock-time { font-size: 24px; }
-    .clock-date { font-size: 11px; letter-spacing: .08em; white-space: nowrap; }
+    .clock-date { font-size: 12px; white-space: nowrap; }
     .hero-stats, .lab-stats { gap: 8px; }
     .lab-stats { grid-template-columns: 1fr 1fr; }
     #ticker-panel { min-height: 160px; }
@@ -198,7 +185,7 @@
   <div id="display">
     <header>
       <div class="brand">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--raised)"/><circle cx="9" cy="14" r="4.5" fill="none" stroke="var(--signal)" stroke-width="1.6"/><circle cx="16" cy="8.5" r="2.6" fill="none" stroke="var(--data)" stroke-width="1.5"/><circle cx="17.5" cy="15.5" r="1.4" fill="var(--signal)"/></svg>
+        <img src="{{ asset('icon-192.png') }}" alt="">
         <div>
           <div class="brand-name">LabUI</div>
           <div class="brand-sub">Research lab · live</div>

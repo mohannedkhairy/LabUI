@@ -40,7 +40,7 @@
   .kind-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; flex-shrink: 0; }
   .kind-toggle button { font-size: 11.5px; padding: 4px 9px; color: var(--ink-faint); background: var(--raised); }
   .kind-toggle button.on { background: var(--sunken); color: var(--ink); font-weight: 600; }
-  .date-hint { font-family: var(--font-mono); font-size: 11px; color: var(--data); white-space: nowrap; }
+  .date-hint { font-family: var(--font-mono); font-size: 11.5px; color: var(--data); white-space: nowrap; }
 
   /* ── Layout ────────────────────────────────────────────────────────── */
   .pl-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -50,7 +50,7 @@
 
   /* ── Item pills (calendar) and cards (board / week / list) ─────────── */
   .pill { display: flex; align-items: flex-start; gap: 5px; width: 100%; text-align: left; font-size: 11.5px; line-height: 1.3;
-          padding: 3px 6px; border-radius: 5px; cursor: pointer; color: var(--ink); border: 1px solid transparent; overflow: hidden; }
+          padding: 3px 6px; border-radius: var(--radius-sm); cursor: pointer; color: var(--ink); border: 1px solid transparent; overflow: hidden; }
   .pill .kicon, .pill .check, .pill .sdot { margin-top: 1.5px; }
   /* Two lines before truncating — calendar cells are narrow. */
   .pill .t { min-width: 0; flex: 1; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
@@ -83,10 +83,10 @@
   .card.task { border-left: 3px solid color-mix(in srgb, var(--data) 70%, transparent); }
   .card.closed { opacity: .6; }
   .card .ttl { font-size: 13px; font-weight: 500; color: var(--ink); line-height: 1.35; display: flex; gap: 7px; align-items: flex-start; }
-  .card .meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; font-size: 11px; color: var(--ink-faint); }
+  .card .meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; font-size: 11.5px; color: var(--ink-faint); }
   .card .meta .ctx { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card.closed .ttl span.t { text-decoration: line-through; }
-  .datechip { font-family: var(--font-mono); font-size: 10.5px; }
+  .datechip { font-variant-numeric: tabular-nums; font-size: 11.5px; }
   .datechip.overdue { color: var(--danger); font-weight: 600; }
   .datechip.today { color: var(--signal); font-weight: 600; }
 
@@ -96,8 +96,7 @@
 
   /* ── Month ─────────────────────────────────────────────────────────── */
   .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .month .dow { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
-                color: var(--ink-faint); padding: 8px 8px; border-bottom: 1px solid var(--line); background: var(--sunken); }
+  .month .dow { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-faint); padding: 8px 8px; border-bottom: 1px solid var(--line); background: var(--sunken); }
   .mcell { min-height: 118px; padding: 6px 6px 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
            display: flex; flex-direction: column; gap: 3px; position: relative; transition: background-color .15s ease; }
   .mcell:nth-child(7n+7) { border-right: 0; }
@@ -107,15 +106,15 @@
   .mcell .dhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1px; }
   .mcell .dn { font-size: 12px; font-weight: 600; color: var(--ink-muted); width: 22px; height: 22px; border-radius: 50%;
                display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
-  .mcell.today .dn { background: var(--signal); color: #fff; }
-  .mcell .add { opacity: 0; color: var(--ink-faint); width: 20px; height: 20px; border-radius: 4px; font-size: 15px; line-height: 1; }
+  .mcell.today .dn { background: var(--signal); color: var(--on-signal); }
+  .mcell .add { opacity: 0; color: var(--ink-faint); width: 20px; height: 20px; border-radius: calc(var(--radius-sm) * .6); font-size: 15px; line-height: 1; }
   .mcell:hover .add { opacity: 1; }
   .mcell .add:hover { color: var(--signal); background: var(--sunken); }
-  .mcell .more { font-size: 10.5px; color: var(--ink-faint); text-align: left; padding-left: 4px; }
+  .mcell .more { font-size: 11.5px; color: var(--ink-faint); text-align: left; padding-left: 4px; }
   .mcell .more:hover { color: var(--signal); }
   @media (max-width: 760px) {
     .mcell { min-height: 74px; padding: 3px; }
-    .pill { font-size: 10px; padding: 2px 3px; }
+    .pill { font-size: 11.5px; padding: 2px 3px; }
     .pill .kicon, .pill .check, .pill .sdot { display: none; }
   }
 
@@ -126,7 +125,7 @@
           display: flex; flex-direction: column; }
   .wday.today { border-color: var(--signal); }
   .wday .whead { padding: 9px 10px 7px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 6px; }
-  .wday .whead .wd { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-faint); }
+  .wday .whead .wd { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-faint); }
   .wday .whead .wn { font-family: var(--font-display); font-size: 19px; font-weight: 600; color: var(--ink); }
   .wday.today .whead .wn { color: var(--signal); }
   .wday .wbody { padding: 8px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
@@ -139,7 +138,7 @@
   .col { background: color-mix(in srgb, var(--sunken) 70%, transparent); border: 1px solid var(--line); border-radius: var(--radius);
          display: flex; flex-direction: column; min-height: 420px; }
   .col .chead { display: flex; align-items: center; gap: 8px; padding: 11px 13px 9px; }
-  .col .chead .n { font-family: var(--font-mono); font-size: 11px; color: var(--ink-faint); margin-left: auto; }
+  .col .chead .n { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-faint); margin-left: auto; }
   .col .cbody { padding: 0 9px 10px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
 
   /* ── List ──────────────────────────────────────────────────────────── */
@@ -153,8 +152,8 @@
   .lrow .t { flex: 1; min-width: 0; font-size: 13.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lrow.closed .t { text-decoration: line-through; color: var(--ink-faint); }
   .lrow .ctx { font-size: 11.5px; color: var(--ink-faint); max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .kind-tag { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; padding: 1px 6px;
-              border-radius: 4px; flex-shrink: 0; }
+  .kind-tag { font-variant-numeric: tabular-nums; font-size: 11.5px; padding: 1px 6px;
+              border-radius: calc(var(--radius-sm) * .6); flex-shrink: 0; }
   .kind-tag.experiment { color: var(--signal-ink); background: var(--signal-wash); }
   .kind-tag.task { color: var(--data); background: var(--data-wash); }
 
@@ -169,10 +168,10 @@
               backdrop-filter: blur(1.5px); opacity: 0; pointer-events: none; transition: opacity .2s ease; }
   #pl-scrim.open { opacity: 1; pointer-events: auto; }
   #pl-drawer { position: fixed; top: 10px; right: 10px; bottom: 10px; z-index: 71; width: min(580px, calc(100vw - 20px));
-               background: var(--surface); border: 1px solid var(--line-firm); border-radius: 14px;
+               background: var(--surface); border: 1px solid var(--line-firm); border-radius: var(--radius);
                box-shadow: 0 30px 80px -30px rgba(0,0,0,.45); display: flex; flex-direction: column;
-               transform: translateX(calc(100% + 24px)); transition: transform .26s cubic-bezier(.22,1,.36,1); }
-  #pl-drawer.open { transform: none; }
+               transform: translateX(calc(100% + 24px)); visibility: hidden; transition: transform .26s cubic-bezier(.22,1,.36,1), visibility 0s .26s; }
+  #pl-drawer.open { transform: none; visibility: visible; transition-delay: 0s; }
   .dw-head { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
   .dw-title { width: 100%; background: transparent; outline: none; font-family: var(--font-display); font-size: 21px;
               font-weight: 600; line-height: 1.25; color: var(--ink); resize: none; overflow: hidden; }
@@ -185,7 +184,7 @@
   .dw-tabs button { font-size: 12.5px; padding: 7px 11px; color: var(--ink-muted); border-bottom: 2px solid transparent;
                     margin-bottom: -1px; white-space: nowrap; }
   .dw-tabs button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--signal); }
-  .dw-tabs .n { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-faint); margin-left: 3px; }
+  .dw-tabs .n { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-faint); margin-left: 3px; }
   .fl { display: block; font-size: 11.5px; color: var(--ink-faint); margin: 12px 0 5px; }
   .fl:first-child { margin-top: 0; }
   textarea.field { resize: vertical; line-height: 1.55; }
@@ -216,13 +215,13 @@
     .lrow { flex-wrap: wrap; gap: 4px 9px; padding: 11px 12px; }
     .lrow .t { flex: 1 0 60%; white-space: normal; overflow-wrap: anywhere; }
     .lrow .ctx { order: 5; max-width: 100%; flex-basis: 100%; padding-left: 22px; }
-    .pill .t { -webkit-line-clamp: 1; word-break: break-all; font-size: 9.5px; }
+    .pill .t { -webkit-line-clamp: 1; word-break: break-all; font-size: 11.5px; }
     .month .dow { letter-spacing: 0; padding-inline: 3px; }
     .prop { grid-template-columns: 92px minmax(0, 1fr); }
     #pl-drawer { inset: 0; width: auto; border-radius: 0; border: 0; }
     .check { width: 20px; height: 20px; }
   }
-  .x-btn { color: var(--ink-faint); font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 4px; }
+  .x-btn { color: var(--ink-faint); font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: calc(var(--radius-sm) * .6); }
   .x-btn:hover { color: var(--danger); background: var(--sunken); }
   .seg-sm button { font-size: 12px; padding: 4px 8px; }
 </style>
@@ -271,14 +270,14 @@
   <section id="pl-main"><div class="text-sm py-12 text-center" style="color: var(--ink-faint)">Loading…</div></section>
   <aside class="pl-rail" id="pl-rail">
     <div class="rail-box" data-drop-date="">
-      <div class="rh"><span class="eyebrow">Unscheduled</span><span class="font-mono text-[11px]" id="n-unsched" style="color: var(--ink-faint)"></span></div>
+      <div class="rh"><span class="eyebrow">Unscheduled</span><span class="tabular-nums text-[11.5px]" id="n-unsched" style="color: var(--ink-faint)"></span></div>
       <div class="rb" id="rail-unsched"></div>
     </div>
     <div class="rail-box">
-      <div class="rh"><span class="eyebrow" style="color: var(--danger)">Overdue</span><span class="font-mono text-[11px]" id="n-overdue" style="color: var(--ink-faint)"></span></div>
+      <div class="rh"><span class="eyebrow" style="color: var(--danger)">Overdue</span><span class="tabular-nums text-[11.5px]" id="n-overdue" style="color: var(--ink-faint)"></span></div>
       <div class="rb" id="rail-overdue"></div>
     </div>
-    <p class="text-[11px] px-1 leading-relaxed" style="color: var(--ink-faint)">Drag anything onto a day to schedule it, or back here to unschedule. Moving an experiment moves its open tasks with it.</p>
+    <p class="text-[11.5px] px-1 leading-relaxed" style="color: var(--ink-faint)">Drag anything onto a day to schedule it, or back here to unschedule. Moving an experiment moves its open tasks with it.</p>
   </aside>
 </div>
 
@@ -292,7 +291,7 @@
         <button data-dkind="task">Task</button><button data-dkind="experiment">Experiment</button>
       </span>
       <span class="flex-1"></span>
-      <span id="dw-status" class="text-[11px]" style="color: var(--ink-faint)"></span>
+      <span id="dw-status" class="text-[11.5px]" style="color: var(--ink-faint)"></span>
       <button class="x-btn" onclick="closeDrawer()" aria-label="Close" title="Close (Esc)">×</button>
     </div>
     <textarea id="dw-title" class="dw-title" rows="1" placeholder="Title"></textarea>
@@ -567,13 +566,13 @@ function renderList(vis) {
     if (!list.length) continue;
     list.sort((a, b) => label === 'Done' ? (b.date || '').localeCompare(a.date || '') : (a.date || '').localeCompare(b.date || '') || a.title.localeCompare(b.title));
     html += `<div class="lgroup"><h3><span class="eyebrow" ${label === 'Overdue' ? 'style="color: var(--danger)"' : ''}>${label}</span>
-      <span class="font-mono text-[11px]" style="color: var(--ink-faint)">${list.length}</span></h3>
+      <span class="tabular-nums text-[11.5px]" style="color: var(--ink-faint)">${list.length}</span></h3>
       <div class="tile tile-flush">${list.map(it => `
         <div class="lrow ${it.closed ? 'closed' : ''}" data-item="${esc(itemKey(it))}">
           ${kindIcon(it)}${it.kind === 'experiment' ? `<span class="sdot ${it.status}"></span>` : ''}
           <span class="t">${esc(it.title)}</span>
           <span class="ctx">${esc(it.experiment_name ? '🧪 ' + it.experiment_name : manuscriptLabel(it))}</span>
-          <span class="kind-tag ${it.kind}">${it.kind === 'experiment' ? 'exp' : 'task'}</span>
+          <span class="kind-tag ${it.kind}">${it.kind === 'experiment' ? 'Experiment' : 'Task'}</span>
           <span class="datechip ${isOverdue(it) ? 'overdue' : it.date === TODAY ? 'today' : ''}" style="min-width: 64px; text-align: right; color: var(--ink-faint)">${esc(relDay(it.date) || '—')}</span>
         </div>`).join('')}</div></div>`;
   }
@@ -716,10 +715,10 @@ function renderDrawer() {
   document.getElementById('dw-foot').innerHTML = isNew
     ? `<button class="toolbar-btn btn-signal" onclick="createFromDrawer()">Create ${it.kind}</button>
        <button class="toolbar-btn" onclick="closeDrawer()">Cancel</button>
-       <span class="text-[11px] ml-auto" style="color: var(--ink-faint)">⌘↩ to create</span>`
+       <span class="text-[11.5px] ml-auto" style="color: var(--ink-faint)">⌘↩ to create</span>`
     : `<button class="toolbar-btn" onclick="deleteItem()" style="color: var(--danger)">Delete</button>
        ${it.kind === 'task' && d.experiment_id ? `<button class="toolbar-btn" onclick="openItem('experiment', '${esc(d.experiment_id)}')">🧪 Open experiment</button>` : ''}
-       <span class="text-[11px] ml-auto" style="color: var(--ink-faint)">Changes save automatically</span>`;
+       <span class="text-[11.5px] ml-auto" style="color: var(--ink-faint)">Changes save automatically</span>`;
   document.querySelectorAll('#dw-body textarea[data-mentions]').forEach(t => { if (window.attachMentions) attachMentions(t); });
   if (it.kind === 'experiment' && it.tab === 'papers') loadPaperTitles();
 }
@@ -788,7 +787,7 @@ function expBody(d, it) {
       <div id="linked">${(d.linked_papers || []).map(pid => `
         <div class="paper-row"><div class="flex-1 min-w-0">
           <div class="text-[13px] font-medium truncate" data-ptitle="${esc(pid)}" style="color: var(--ink)">${esc(paperTitles[pid] || pid)}</div>
-          <div class="text-[10.5px] font-mono truncate" style="color: var(--ink-faint)">${esc(pid)}</div></div>
+          <div class="text-[11.5px] tabular-nums truncate" style="color: var(--ink-faint)">${esc(pid)}</div></div>
           <button class="x-btn" data-unlink="${esc(pid)}" title="Unlink">×</button></div>`).join('') ||
         '<div class="text-[12.5px] py-1" style="color: var(--ink-faint)">No papers linked yet.</div>'}</div>
       <label class="fl">Find papers in your library</label>
@@ -931,7 +930,7 @@ async function searchPapers() {
     out.innerHTML = res.map(x => `
       <button class="paper-row w-full text-left" data-link="${esc(x.paper_id)}" ${linked.has(x.paper_id) ? 'disabled style="opacity:.5"' : ''}>
         <div class="flex-1 min-w-0"><div class="text-[12.5px] font-medium truncate" style="color: var(--ink)">${esc(x.title || x.paper_id)}</div>
-        <div class="text-[10.5px] font-mono truncate" style="color: var(--ink-faint)">${esc(x.paper_id)}${x.section_name ? ' · ' + esc(x.section_name) : ''}</div></div>
+        <div class="text-[11.5px] tabular-nums truncate" style="color: var(--ink-faint)">${esc(x.paper_id)}${x.section_name ? ' · ' + esc(x.section_name) : ''}</div></div>
         <span class="text-[12px]" style="color: var(--signal)">${linked.has(x.paper_id) ? 'linked' : '+ link'}</span></button>`).join('')
       || '<div class="text-[12px] py-2" style="color: var(--ink-faint)">No matches.</div>';
   } catch (e) { out.innerHTML = `<div class="text-[12px]" style="color: var(--danger)">${esc(e.message)}</div>`; }

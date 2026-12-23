@@ -18,69 +18,68 @@
         <div class="eyebrow">{{ 'Waiting on a journal' if first.at_journal else 'Active submission' }}</div>
         <a href="/submissions/{{ path_id(first.id) }}" class="home-focus-title">{{ first.manuscript_title }}</a>
         <p class="home-focus-note">{{ first.journal_name }}</p>
-        <div class="home-focus-foot"><span class="chip chip-{{ first.tone }}">{{ first.state_label }}</span><span class="chip {{ 'chip-warn' if first.days_elapsed > 60 }}">day {{ first.days_elapsed }}</span></div>
+        <div class="home-focus-foot"><span class="chip chip-{{ first.tone }}">{{ first.state_label }}</span><span class="chip {{ 'chip-warn' if first.days_elapsed > 60 }}">Day {{ first.days_elapsed }}</span></div>
       {% elif d.current_manuscript %}
         <div class="eyebrow">Most recent manuscript</div>
         <a href="/manuscripts/{{ path_id(d.current_manuscript.id) }}/edit" class="home-focus-title">{{ d.current_manuscript.title }}</a>
         <p class="home-focus-note">Started {{ (d.current_manuscript.created_at or '')[:10] }}</p>
-        <div class="home-focus-foot"><a href="/recommend?ms={{ path_id(d.current_manuscript.id) }}" class="chip">find a journal →</a></div>
+        <div class="home-focus-foot"><a href="/recommend?ms={{ path_id(d.current_manuscript.id) }}" class="chip">Find a journal →</a></div>
       {% elif d.published_count %}
         <div class="eyebrow">Published manuscripts</div>
         <a href="/publications" class="home-focus-title">View published papers</a>
-        <div class="home-focus-foot"><a href="/manuscripts/new" class="chip">new manuscript →</a></div>
+        <div class="home-focus-foot"><a href="/manuscripts/new" class="chip">New manuscript →</a></div>
       {% else %}
         <div class="eyebrow">Nothing in flight</div>
         <h2 class="home-focus-title">A clean bench.<br>Start something.</h2>
-        <div class="home-focus-foot"><a href="/write" class="chip">new draft →</a><a href="/research/upload" class="chip">add papers →</a></div>
+        <div class="home-focus-foot"><a href="/write" class="chip">New draft →</a><a href="/research/upload" class="chip">Add papers →</a></div>
       {% endif %}
     </section>
-    <div class="home-side">
-      <div class="home-stats">
-        {% for label, value, note, href in [
-          ('Papers', d.rag_paper_count, '{:,} passages'.format(d.rag_chunk_count), '/research/search'),
-          ('Manuscripts', d.manuscript_count, '%d in progress · %d published' % (d.in_progress_count, d.published_count), '/manuscripts'),
-          ('Submissions', d.total_subs, '%d active' % d.active_sub_count, '/submissions'),
-          ('Journals', d.journal_count, 'in the shortlist', '/journals'),
-        ] %}
-        <a class="tile tile-hover" href="{{ href }}"><div class="stat-label">{{ label }}</div><div class="stat-num">{{ '{:,}'.format(value) }}</div><div class="home-note">{{ note }}</div></a>
-        {% endfor %}
-      </div>
-      <nav class="tile home-jump" aria-label="Jump to">
-        <span class="eyebrow">Jump to</span>
-        {% for label, href in [('Chat with papers', '/research/chat'), ('Write', '/write'), ('Phrase bank', '/research/style?tab=phrases'), ('Graph', '/research/graph')] %}
-        <a href="{{ href }}" class="toolbar-btn">{{ module_icon(href, 14) }}{{ label }}</a>
-        {% endfor %}
-      </nav>
+    <div class="tile tile-flush home-stats">
+      {% for label, value, note, href in [
+        ('Papers', d.rag_paper_count, '{:,} passages'.format(d.rag_chunk_count), '/research/search'),
+        ('Manuscripts', d.manuscript_count, '%d in progress, %d published' % (d.in_progress_count, d.published_count), '/manuscripts'),
+        ('Submissions', d.total_subs, '%d active' % d.active_sub_count, '/submissions'),
+        ('Journals', d.journal_count, 'in the shortlist', '/journals'),
+      ] %}
+      <a href="{{ href }}"><span class="stat-label">{{ label }}</span><span class="stat-num">{{ '{:,}'.format(value) }}</span><span class="home-note">{{ note }}</span></a>
+      {% endfor %}
     </div>
   </div>
 
+  <nav class="home-jump" aria-label="Jump to">
+    <span class="eyebrow">Jump to</span>
+    {% for label, href in [('Chat with papers', '/research/chat'), ('Write', '/write'), ('Phrase bank', '/research/style?tab=phrases'), ('Graph', '/research/graph')] %}
+    <a href="{{ href }}" class="toolbar-btn">{{ module_icon(href, 14) }}{{ label }}</a>
+    {% endfor %}
+  </nav>
+
   <section class="tile tile-flush" id="agenda" hidden>
-    <div class="home-heading"><h2>This week</h2><a href="/plan">planner →</a></div>
+    <div class="home-heading"><h2>This week</h2><a href="/plan">Open planner →</a></div>
     <div id="agenda-days" class="agenda"></div>
   </section>
 
   <div class="home-middle">
     <section class="tile tile-flush">
-      <div class="home-heading"><h2>{{ 'Active submissions' if d.active_subs | rejectattr('current_state', 'equalto', 'under_review') | list else 'Out for review' }}</h2><a href="/submissions">all submissions →</a></div>
+      <div class="home-heading"><h2>{{ 'Active submissions' if d.active_subs | rejectattr('current_state', 'equalto', 'under_review') | list else 'Out for review' }}</h2><a href="/submissions">All submissions →</a></div>
       {% for item in d.active_subs %}
       <a class="home-row home-submission" href="/submissions/{{ path_id(item.id) }}">
         <span class="home-grow"><span class="home-clip">{{ item.manuscript_title }}</span><span class="home-clip home-muted">{{ item.journal_name }}</span></span>
         <span class="chip chip-{{ item.tone }}">{{ item.state_label }}</span>
-        <span class="home-days {{ 'home-late' if item.days_elapsed > 60 }}">{{ item.days_elapsed }}<small>DAYS</small></span>
+        <span class="home-days {{ 'home-late' if item.days_elapsed > 60 }}">{{ item.days_elapsed }}<small>days</small></span>
       </a>
       {% else %}<p class="home-empty">No active submissions.{% if d.current_manuscript %} <a href="/recommend">Find a journal →</a>{% endif %}</p>{% endfor %}
     </section>
     <section class="tile tile-flush">
-      <div class="home-heading"><h2>Research memory</h2><a href="/research/memory">all →</a></div>
+      <div class="home-heading"><h2>Research memory</h2><a href="/research/memory">All →</a></div>
       {% for item in d.recent_findings %}
-      <div class="home-finding"><span class="chip {{ 'chip-success' if item.memory_type == 'finding' else 'chip-brand' }}">{{ item.memory_type or 'note' }}</span><p class="clamp-3">{{ item.content }}</p></div>
+      <div class="home-finding"><span class="chip {{ 'chip-success' if item.memory_type == 'finding' else 'chip-brand' }}">{{ (item.memory_type or 'note') | capitalize }}</span><p class="clamp-3">{{ item.content }}</p></div>
       {% else %}<p class="home-empty">Nothing retained yet. It fills as you <a href="/research/chat">chat with your papers</a>.</p>{% endfor %}
     </section>
   </div>
 
   <div class="home-bottom">
     <section class="tile tile-flush">
-      <div class="home-heading"><h2>Manuscripts</h2><a href="/manuscripts/new">new +</a></div>
+      <div class="home-heading"><h2>Manuscripts</h2><a href="/manuscripts/new">New manuscript</a></div>
       {% for item in d.manuscripts %}
       <a class="home-row" href="/manuscripts/{{ path_id(item.id) }}/edit"><span class="clamp-2">{{ item.title }}</span><span class="home-note">{{ (item.created_at or '')[:10] }} · {{ 'Published' if item.is_published else 'In progress' }}</span></a>
       {% else %}<p class="home-empty"><a href="/manuscripts/new">Create your first →</a></p>{% endfor %}
@@ -92,7 +91,7 @@
       {% else %}<p class="home-empty"><a href="/research/chat">Ask your library something →</a></p>{% endfor %}
     </section>
     <section class="tile tile-flush">
-      <div class="home-heading"><h2>Notes</h2><a href="/research/notes">all →</a></div>
+      <div class="home-heading"><h2>Notes</h2><a href="/research/notes">All →</a></div>
       {% for item in d.recent_notes %}
       <a class="home-row" href="/research/notes?open={{ path_id(item.id) }}"><span>{{ item.title }}</span><span class="clamp-2 home-muted">{{ item.preview }}</span></a>
       {% else %}<p class="home-empty">Saved answers land here.</p>{% endfor %}

@@ -3,8 +3,8 @@
 .menu { position: relative; }
 .menu > summary { list-style: none; cursor: pointer; }
 .menu > summary::-webkit-details-marker { display: none; }
-.menu-body { position: absolute; top: calc(100% + 6px); right: 0; z-index: 70; width: 268px; max-width: calc(100vw - 32px); display: grid; gap: 2px; padding: 6px; border: 1px solid var(--line-firm); border-radius: 11px; background: var(--raised); box-shadow: 0 18px 50px -20px rgba(0,0,0,.5); }
-.menu-body > button { display: grid; gap: 1px; padding: 8px 10px; border-radius: 7px; text-align: left; font-size: 13px; color: var(--ink); }
+.menu-body { position: absolute; top: calc(100% + 6px); right: 0; z-index: 70; width: 268px; max-width: calc(100vw - 32px); display: grid; gap: 2px; padding: 6px; border: 1px solid var(--line-firm); border-radius: var(--radius-sm); background: var(--raised); box-shadow: 0 18px 50px -20px rgba(0,0,0,.5); }
+.menu-body > button { display: grid; gap: 1px; padding: 8px 10px; border-radius: var(--radius-sm); text-align: left; font-size: 13px; color: var(--ink); }
 .menu-body > button:hover { background: var(--sunken); }
 .menu-body > button.danger { color: var(--danger); }
 .menu-body small { font-size: 11.5px; color: var(--ink-muted); }
@@ -15,12 +15,12 @@
 #versions[open] { display: flex; flex-direction: column; }
 .versions-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; padding: 14px 20px; }
 .versions-list { overflow-y: auto; display: grid; align-content: start; gap: 2px; }
-.versions-list button { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; text-align: left; font-size: 13px; }
+.versions-list button { display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--radius-sm); text-align: left; font-size: 13px; }
 .versions-list button:hover { background: var(--sunken); }
 .versions-list button.on { background: var(--signal-wash); }
 .versions-list small { font-size: 11.5px; color: var(--ink-muted); }
 .versions-list h3 { padding: 12px 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--ink-muted); }
-.versions-text { overflow-y: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-size: 13.5px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.versions-text { overflow-y: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: 13.5px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .versions-text del { color: var(--danger); background: color-mix(in srgb, var(--danger) 11%, transparent); }
 .versions-text ins { color: var(--data); background: var(--data-wash); text-decoration-thickness: 1px; }
 .versions-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 0 20px 16px; }

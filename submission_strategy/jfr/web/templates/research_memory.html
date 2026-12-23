@@ -61,7 +61,7 @@
     const when = m.created_at ? new Date(m.created_at * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     const about = [m.source_query ? 'From “' + m.source_query + '”' : '', when].filter(Boolean).join(' · ');
     if (about) text.append(el('small', { textContent: about }));
-    return el('article', { className: 'mem-row' }, el('span', { className: 'chip ' + (TONE[m.memory_type] || ''), textContent: m.memory_type || 'note' }), text,
+    return el('article', { className: 'mem-row' }, el('span', { className: 'chip ' + (TONE[m.memory_type] || ''), textContent: (m.memory_type || 'note').replace(/^./, c => c.toUpperCase()) }), text,
       el('button', { type: 'button', className: 'icon-btn', title: 'Forget this', ariaLabel: 'Forget this', textContent: '✕', onclick: async () => {
         if (!await ask(m.content, { title: 'Forget this?', confirm: 'Forget', danger: true })) return;
         try { await api('/api/rag/memory/' + encodeURIComponent(m.memory_id || m.id), undefined, 'DELETE'); load(); } catch (error) { toast(error.message, { kind: 'error' }); }

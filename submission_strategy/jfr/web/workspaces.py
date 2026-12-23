@@ -95,12 +95,13 @@ def workspace_context(request):
     commands.extend([
         ["Dashboard", "/dashboard", "LabUI"],
         ["Settings: AI providers and models", "/settings", "LabUI"],
+        ["Appearance: themes and fonts", "/appearance", "LabUI"],
         ["Research agents", "/research/chat#agent-select", "Research & AI"],
         ["Manuscript evidence", "/lab", "Research & AI"],
         ["Phrase bank", "/research/style?tab=phrases", "Writing & Publishing"],
     ])
     return {"on_dashboard": request.url.path == "/dashboard",
-            "outside_workspaces": request.url.path in ("/dashboard", "/settings"),
+            "outside_workspaces": request.url.path in ("/dashboard", "/settings", "/appearance"),
             "ai_setup_needed": ai_setup_needed(), "workspace": space, "workspaces": list(WORKSPACES.values()),
             "workspace_navigation": [{**entry, "active": active_navigation(request, entry)} for entry in space["nav"]],
             "workspace_commands": commands, "module_icons": MODULE_ICONS}

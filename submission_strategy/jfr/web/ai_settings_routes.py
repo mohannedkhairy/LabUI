@@ -48,6 +48,11 @@ def _apply():
     return cloud_ai.public()
 
 
+@router.get("/appearance", response_class=HTMLResponse)
+def appearance_page(request: Request):
+    return templates.TemplateResponse(request, "appearance.html", {})
+
+
 @router.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request):
     return templates.TemplateResponse(request, "settings.html", {"cloud": cloud_ai.ENABLED})
