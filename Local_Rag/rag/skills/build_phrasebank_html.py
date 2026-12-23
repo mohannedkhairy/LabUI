@@ -211,28 +211,26 @@ input[type=search]{flex:1 1 240px;min-width:200px;padding:8px 12px;border:1px so
 input[type=search]:focus{outline:none;border-color:var(--signal)}
 .chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}
 .chip{border:1px solid var(--line);background:var(--raised);color:var(--mut);border-radius:6px;padding:3px 9px;
-      font:10.5px/1.5 var(--font-mono,'JetBrains Mono',monospace);letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
+      font:12px/1.5 var(--font-sans,'Public Sans',system-ui,sans-serif);cursor:pointer}
 .chip:hover{border-color:var(--firm);color:var(--ink)}
-.chip.on{background:var(--signal);border-color:var(--signal);color:#fff}
+.chip.on{background:var(--signal);border-color:var(--signal);color:var(--on-signal,#fff)}
 main{max-width:1180px;margin:0 auto;padding:20px 22px 80px;column-width:400px;column-gap:18px}
 .card,.panel{break-inside:avoid;background:var(--raised);border:1px solid var(--line);border-radius:10px;
              padding:15px 17px;margin:0 0 16px;display:inline-block;width:100%}
 .card[hidden],.panel[hidden],#empty[hidden]{display:none!important}
 .card h3{margin:0 0 9px;font-family:var(--font-display,'Fraunces',Georgia,serif);font-size:15.5px;font-weight:600;
          display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.tag{font:9.5px var(--font-mono,'JetBrains Mono',monospace);color:var(--faint);white-space:nowrap;letter-spacing:.1em;
-     text-transform:uppercase;flex:0 0 auto}
+.tag{font:11.5px var(--font-sans,'Public Sans',system-ui,sans-serif);color:var(--faint);white-space:nowrap;flex:0 0 auto}
 .pats{margin:0 0 11px;display:flex;flex-wrap:wrap;gap:5px}
 .pat{font:12/1.45 var(--font-mono,'JetBrains Mono',monospace);font-size:12px;background:var(--sunken);color:var(--ink);
      border:1px solid var(--line);border-radius:5px;padding:3px 8px;cursor:copy;text-align:left}
 .pat:hover{border-color:var(--signal)}
-.pat.copied{background:var(--signal);border-color:var(--signal);color:#fff}
+.pat.copied{background:var(--signal);border-color:var(--signal);color:var(--on-signal,#fff)}
 blockquote{margin:0 0 9px;padding:7px 0 7px 12px;border-left:2px solid var(--line);font-size:14px;
            font-family:var(--font-display,'Fraunces',Georgia,serif);font-variation-settings:'SOFT' 0,'opsz' 14}
 blockquote.house{border-left-color:var(--house)}
 .q{display:block}.q::before{content:'"'}.q::after{content:'"'}
-cite{display:block;margin-top:4px;font:10.5px var(--font-mono,'JetBrains Mono',monospace);color:var(--faint);font-style:normal;
-     letter-spacing:.03em}
+cite{display:block;margin-top:4px;font:11.5px var(--font-sans,'Public Sans',system-ui,sans-serif);color:var(--faint);font-style:normal}
 blockquote.house cite{color:var(--house)}
 blockquote.mine{border-left-color:var(--data)}
 blockquote.mine cite{color:var(--data)}
@@ -248,14 +246,14 @@ blockquote.mine b{font-weight:600;color:var(--data)}
 .bl li{margin-bottom:6px}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
 td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{font:9.5px var(--font-mono,'JetBrains Mono',monospace);letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:500}
+th{font:11.5px var(--font-sans,'Public Sans',system-ui,sans-serif);color:var(--faint);font-weight:500}
 .num{text-align:right;font-family:var(--font-mono,'JetBrains Mono',monospace);white-space:nowrap}
 code{font:12px var(--font-mono,'JetBrains Mono',monospace);background:var(--sunken);border:1px solid var(--line);
      padding:1px 4px;border-radius:4px}
 kbd{font:10px var(--font-mono,'JetBrains Mono',monospace);border:1px solid var(--firm);border-bottom-width:2px;border-radius:4px;
     padding:1px 4px;color:var(--mut)}
 .empty{color:var(--mut);font-size:14px;padding:30px 0}
-#count{font:11px var(--font-mono,'JetBrains Mono',monospace);color:var(--faint);margin-left:auto;letter-spacing:.06em}
+#count{font:12px var(--font-sans,'Public Sans',system-ui,sans-serif);color:var(--faint);margin-left:auto}
 """
 
 JS = """
@@ -296,7 +294,7 @@ window.addEventListener('message',e=>{
  // whichever LabUI theme is selected, not just light/dark.
  if(d.vars&&typeof d.vars==='object')for(const k in d.vars)
    if(/^--[\\w-]+$/.test(k))document.documentElement.style.setProperty(k,String(d.vars[k]));
- if(typeof d.fontHref==='string'&&d.fontHref.indexOf('https://fonts.googleapis.com/')===0){
+ if(typeof d.fontHref==='string'&&(d.fontHref.indexOf('https://fonts.googleapis.com/')===0||d.fontHref.indexOf(location.origin+'/static/')===0)){
    let l=document.getElementById('labui-font');
    if(!l){l=document.createElement('link');l.rel='stylesheet';l.id='labui-font';document.head.appendChild(l);}
    if(l.href!==d.fontHref)l.href=d.fontHref;}

@@ -1,0 +1,55 @@
+/* Appearance page. Each theme card is a small drawing of the app in that theme's own colours. */
+.look { display: grid; gap: 44px; max-width: 1180px; }
+.look h2 { font-size: 21px; }
+.look-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.look-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 16px; }
+.look-fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(262px, 1fr)); gap: 18px; margin-top: 16px; }
+.theme-card, .font-card {
+  display: flex; flex-direction: column; min-width: 0; text-align: left; overflow: hidden; background: var(--raised);
+  border: 1px solid var(--line); border-radius: var(--radius); transition: border-color .15s ease, box-shadow .15s ease;
+}
+:is(.theme-card, .font-card):hover { border-color: var(--line-firm); }
+:is(.theme-card, .font-card).on { border-color: var(--signal); box-shadow: 0 0 0 2px var(--signal); }
+.theme-name { display: grid; gap: 2px; padding: 12px 15px 14px; }
+.theme-name strong { font-size: 14.5px; font-weight: 650; }
+.on > .theme-name strong::after { content: "In use"; margin-left: 8px; padding: 2px 7px; border-radius: 99px; background: var(--signal); color: var(--on-signal); font-size: 11px; font-weight: 600; }
+.theme-name small { font-size: 12.5px; line-height: 1.45; color: var(--ink-muted); }
+
+.mini { --g: var(--l-ground); --r: var(--l-raised); --h: var(--l-line); --i: var(--l-ink); --f: var(--l-ink-faint); --s: var(--l-signal);
+  --n: var(--l-nav); --t: var(--l-nav-muted); --o: var(--l-nav-on); --m: var(--l-nav-mark);
+  display: grid; grid-template-columns: 26% 1fr; height: 176px; background: var(--g); border-bottom: 1px solid var(--line); }
+.dark .mini { --g: var(--d-ground); --r: var(--d-raised); --h: var(--d-line); --i: var(--d-ink); --f: var(--d-ink-faint); --s: var(--d-signal);
+  --n: var(--d-nav); --t: var(--d-nav-muted); --o: var(--d-nav-on); --m: var(--d-nav-mark); }
+.mini-nav { display: flex; flex-direction: column; gap: 6px; padding: 11px 9px; background: var(--n); border-right: 1px solid var(--h); }
+.mini-nav i { width: 14px; height: 14px; margin-bottom: 6px; border-radius: min(var(--ctl), 7px); background: var(--m); }
+.mini-nav b { height: 12px; padding: 0 5px; display: flex; align-items: center; border-radius: min(var(--ctl), 5px); }
+.mini-nav b::before { content: ""; width: 74%; height: 3px; border-radius: 2px; background: var(--t); opacity: .75; }
+.mini-nav b.on { background: linear-gradient(90deg, var(--m) 2px, var(--o) 2px); }
+.mini-page { display: grid; grid-template-rows: 1fr auto; gap: 8px; padding: 11px; min-width: 0; }
+.mini-plate { border-radius: var(--card); background: var(--n) center/cover; border: 1px solid var(--h); }
+.mini-card { display: flex; align-items: center; gap: 6px; padding: 9px; border: 1px solid var(--h); border-radius: var(--card); background: var(--r); }
+.mini-card em { width: 30%; height: 4px; border-radius: 2px; background: var(--i); }
+.mini-card em + em { width: 18%; background: var(--f); }
+.mini-card u { width: 32px; height: 13px; margin-left: auto; border-radius: var(--ctl); background: var(--s); }
+
+.font-card { padding: 18px 18px 0; }
+.font-card .theme-name { margin: 14px -18px 0; padding-inline: 18px; border-top: 1px solid var(--line); }
+.font-title { font-size: 23px; line-height: 1.12; }
+.font-text { margin-top: 9px; font-size: 13.5px; line-height: 1.55; color: var(--ink-muted); }
+.font-data { margin-top: auto; padding-top: 10px; font-size: 11.5px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+
+.look-rows { padding-block: 6px; margin-top: 16px; }
+.look-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.look-row:last-child { border-bottom: 0; }
+.look-row h3 { font: 600 14px var(--font-sans); letter-spacing: 0; }
+@media (max-width: 767px) {
+  .look { gap: 32px; }
+  .look-themes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .mini { height: 104px; }
+  .mini-page { padding: 7px; gap: 6px; }
+  .mini-nav { padding: 8px 6px; gap: 4px; }
+  .theme-name { padding: 10px 11px 12px; }
+  .on > .theme-name strong::after { display: block; width: max-content; margin: 4px 0 0; }
+  .look-row .seg, .look-head .seg { width: 100%; }
+  .look-row .seg { flex-wrap: wrap; }
+}

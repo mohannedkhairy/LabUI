@@ -36,7 +36,7 @@
     {% endif %}
     {% for paper in papers['items'] %}
       <article class="tile scout-paper">
-        <div class="scout-sources"><span class="chip {% if paper.kind == 'preprint' %}chip-warn{% else %}chip-brand{% endif %}">{{ paper.kind.replace('-', ' ') }}</span>
+        <div class="scout-sources"><span class="chip {% if paper.kind == 'preprint' %}chip-warn{% else %}chip-brand{% endif %}">{{ paper.kind.replace('-', ' ') | capitalize }}</span>
           <span class="scout-meta">Published {{ paper.published or 'date unavailable' }} · Found {{ paper.first_seen[:10] }}</span></div>
         <h3 class="font-display scout-paper-title">{% if paper.url %}<a href="{{ paper.url }}" target="_blank" rel="noopener noreferrer">{{ paper.title }} ↗</a>{% else %}{{ paper.title }}{% endif %}</h3>
         {% if paper.authors %}<p class="scout-meta">{{ paper.authors | join(', ') }}</p>{% endif %}

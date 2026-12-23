@@ -13,7 +13,7 @@
         <text x="{{ stage.x }}" y="{{ 56 if stage.lines|length > 1 else 65 }}" class="wf-title">{{ stage.lines[0] }}</text>
         {% if stage.lines|length > 1 %}<text x="{{ stage.x }}" y="71" class="wf-title">{{ stage.lines[1] }}</text>{% endif %}
         {% if stage.date %}<text x="{{ stage.x }}" y="90" class="wf-date">{{ '≈' if stage.date_estimated }}{{ stage.date }}</text>{% endif %}
-        <text x="{{ stage.x }}" y="21" class="wf-small">{{ 'CURRENT' if stage.status == 'current' else 'RECORDED' if stage.status == 'complete' else 'NOT RECORDED' if stage.status == 'unrecorded' else '' }}</text>
+        <text x="{{ stage.x }}" y="21" class="wf-small">{{ 'Current' if stage.status == 'current' else 'Recorded' if stage.status == 'complete' else 'Not recorded' if stage.status == 'unrecorded' else '' }}</text>
       </g>
       {% endfor %}
       <path class="wf-loop" d="M658 108 C658 150 458 150 458 108" marker-end="url(#workflow-arrow)"/>

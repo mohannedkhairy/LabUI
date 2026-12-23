@@ -32,7 +32,7 @@
 
   .sec-row { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; padding: 3px 0; color: var(--ink-muted); }
   .sec-row .dots { flex: 1; border-bottom: 1px dotted var(--line-firm); transform: translateY(-3px); }
-  .sec-row .n { font-family: var(--font-mono); font-size: 11px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+  .sec-row .n { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
   .sec-row.empty { color: var(--ink-faint); }
 
   .proj-foot { display: flex; align-items: center; gap: 10px; padding: 10px 18px; margin-top: auto;
@@ -50,7 +50,7 @@
           background: var(--raised); transition: border-color .15s, background-color .15s; }
   .tmpl:hover { border-color: var(--line-firm); }
   .tmpl.on { border-color: var(--signal); background: var(--signal-wash); }
-  .tmpl .secs { font-size: 11px; color: var(--ink-faint); margin-top: 3px; line-height: 1.45; }
+  .tmpl .secs { font-size: 11.5px; color: var(--ink-faint); margin-top: 3px; line-height: 1.45; }
 
   .new-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
               min-height: 230px; border: 1.5px dashed var(--line-firm); border-radius: var(--radius);
@@ -81,7 +81,7 @@
   <div class="flex items-center gap-2 flex-wrap">
     <button onclick="createProject()" id="create-btn" class="toolbar-btn btn-signal" style="padding: 7px 14px">Create &amp; open</button>
     <button onclick="closeComposer()" class="toolbar-btn" style="padding: 7px 14px">Cancel</button>
-    <span class="text-[11px] ml-auto" style="color: var(--ink-faint)">Sections can be added, renamed and reordered later.</span>
+    <span class="text-[11.5px] ml-auto" style="color: var(--ink-faint)">Sections can be added, renamed and reordered later.</span>
   </div>
 </section>
 
@@ -243,11 +243,11 @@ function card(p) {
     <div class="p-5 pb-4">
       <div class="flex items-center justify-between gap-3 mb-2.5">
         <span class="eyebrow">Edited ${escapeHtml(ago(p.updated_at))}</span>
-        <span class="font-mono text-[11px]" style="color: var(--ink-faint)">${words.toLocaleString()} words</span>
+        <span class="tabular-nums text-[11.5px]" style="color: var(--ink-faint)">${words.toLocaleString()} words</span>
       </div>
       <h3 class="proj-title clamp-3" title="${escapeHtml(p.title)}">${escapeHtml(p.title)}</h3>
       ${files.length ? `<div class="mt-4">${bar}
-        <div class="text-[11px] mt-1.5 mb-2" style="color: var(--ink-faint)">${written} of ${files.length} section${files.length === 1 ? '' : 's'} started</div>
+        <div class="text-[11.5px] mt-1.5 mb-2" style="color: var(--ink-faint)">${written} of ${files.length} section${files.length === 1 ? '' : 's'} started</div>
         ${rows}${more}</div>`
       : `<p class="text-[12.5px] mt-4" style="color: var(--ink-faint)">No sections yet — open it to add one.</p>`}
     </div>

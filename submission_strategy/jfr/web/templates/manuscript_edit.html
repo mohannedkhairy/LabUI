@@ -71,7 +71,7 @@
     <section class="tile tile-flush">
       <header class="px-5 py-3 border-b border-ink-200 dark:border-ink-800 flex items-center justify-between">
         <h3 class="font-semibold text-sm">Linked papers</h3>
-        <span class="text-[11px] text-ink-400 font-mono" id="linked-count">—</span>
+        <span class="text-[11.5px] text-ink-400 font-mono" id="linked-count">—</span>
       </header>
       <div id="linked-list" class="p-3 space-y-2 max-h-96 overflow-y-auto scroll-thin">
         <div class="text-ink-400 text-center py-6 text-xs">Loading…</div>
@@ -82,7 +82,7 @@
     <section class="tile tile-flush">
       <header class="px-5 py-3 border-b border-ink-200 dark:border-ink-800 flex items-center justify-between">
         <h3 class="font-semibold text-sm">Figures and highlights</h3>
-        <span class="text-[11px] text-ink-400 font-mono" id="clips-count">—</span>
+        <span class="text-[11.5px] text-ink-400 font-mono" id="clips-count">—</span>
       </header>
       <div id="ms-clips" class="p-3 grid grid-cols-2 gap-2 max-h-96 overflow-y-auto scroll-thin">
         <div class="col-span-2 text-ink-400 text-center py-6 text-xs">Loading…</div>
@@ -93,7 +93,7 @@
     <section class="tile tile-flush">
       <header class="px-5 py-3 border-b border-ink-200 dark:border-ink-800 flex items-center justify-between">
         <h3 class="font-semibold text-sm">Find supporting papers</h3>
-        <button onclick="findFromManuscript()" class="text-[11px] text-brand-600 dark:text-brand-300 hover:underline">Search from abstract</button>
+        <button onclick="findFromManuscript()" class="text-[11.5px] text-brand-600 dark:text-brand-300 hover:underline">Search from abstract</button>
       </header>
       <div class="p-4 space-y-3">
         <div class="flex gap-2">
@@ -137,13 +137,13 @@ async function loadMsClips() {
     box.innerHTML = clips.map(c => `
       <div class="border border-ink-200 dark:border-ink-800 rounded-lg p-1.5">
         <div class="flex items-center justify-between mb-1">
-          <span class="text-[9px] font-mono text-ink-400">${escapeHtml(c.paper_id).slice(0,16)} · p${c.page}</span>
-          <a href="/research/paper/${encodeURIComponent(c.paper_id)}/view" target="_blank" class="text-[10px] text-brand-600 hover:underline">open ↗</a>
+          <span class="text-[11.5px] tabular-nums text-ink-400">${escapeHtml(c.paper_id).slice(0,16)} · p${c.page}</span>
+          <a href="/research/paper/${encodeURIComponent(c.paper_id)}/view" target="_blank" class="text-[11.5px] text-brand-600 hover:underline">open ↗</a>
         </div>
         ${c.type === 'figure'
           ? `<img src="/api/rag/clips/${c.clip_id}/image" class="rounded w-full max-h-32 object-contain border border-ink-100 dark:border-ink-800" loading="lazy">`
-          : `<div class="text-[11px] text-ink-600 dark:text-ink-300 leading-snug line-clamp-4">${escapeHtml(c.text || '')}</div>`}
-        ${c.note ? `<div class="text-[10px] text-ink-400 italic mt-0.5">${escapeHtml(c.note)}</div>` : ''}
+          : `<div class="text-[11.5px] text-ink-600 dark:text-ink-300 leading-snug line-clamp-4">${escapeHtml(c.text || '')}</div>`}
+        ${c.note ? `<div class="text-[11.5px] text-ink-400 italic mt-0.5">${escapeHtml(c.note)}</div>` : ''}
       </div>`).join('');
   } catch (e) { box.innerHTML = '<div class="col-span-2 text-rose-500 text-xs">Failed to load clips.</div>'; }
 }
@@ -162,11 +162,11 @@ async function loadLinked() {
       const style = LINK_STYLES[l.link_type] || LINK_STYLES.related;
       return `
         <article class="border border-ink-200 dark:border-ink-800 rounded-lg p-3 flex gap-3 items-start">
-          <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded ${style} flex-shrink-0">${escapeHtml(l.link_type)}</span>
+          <span class="text-[11.5px] font-semibold px-2 py-0.5 rounded ${style} flex-shrink-0">${escapeHtml(l.link_type)}</span>
           <div class="flex-1 min-w-0">
             <div class="font-medium text-xs leading-snug">${escapeHtml(l.title || l.rag_paper_id)}</div>
-            <div class="font-mono text-[10px] text-ink-400 mt-0.5 truncate">${escapeHtml(l.rag_paper_id)}</div>
-            ${l.note ? `<div class="text-[11px] text-ink-500 dark:text-ink-400 mt-1 italic">"${escapeHtml(l.note)}"</div>` : ''}
+            <div class="tabular-nums text-[11.5px] text-ink-400 mt-0.5 truncate">${escapeHtml(l.rag_paper_id)}</div>
+            ${l.note ? `<div class="text-[11.5px] text-ink-500 dark:text-ink-400 mt-1 italic">"${escapeHtml(l.note)}"</div>` : ''}
           </div>
           <button onclick="unlinkPaper(${l.id})" class="text-ink-300 hover:text-red-500 text-sm" title="Remove link">✕</button>
         </article>`;
@@ -221,14 +221,14 @@ function renderFindResult(r) {
   return `
     <article class="border border-ink-200 dark:border-ink-800 rounded-lg p-3">
       <div class="font-medium text-xs leading-snug">${escapeHtml((r.title || r.paper_id).slice(0, 90))}</div>
-      <div class="font-mono text-[10px] text-ink-400 mt-0.5 truncate">${escapeHtml(r.paper_id)} · ${escapeHtml(r.section_name || '')} · p. ${r.page_start || '?'}</div>
-      <p class="text-[11px] text-ink-600 dark:text-ink-300 mt-1.5 leading-relaxed">${escapeHtml(snippet)}${(r.text || '').length > 200 ? '…' : ''}</p>
+      <div class="tabular-nums text-[11.5px] text-ink-400 mt-0.5 truncate">${escapeHtml(r.paper_id)} · ${escapeHtml(r.section_name || '')} · p. ${r.page_start || '?'}</div>
+      <p class="text-[11.5px] text-ink-600 dark:text-ink-300 mt-1.5 leading-relaxed">${escapeHtml(snippet)}${(r.text || '').length > 200 ? '…' : ''}</p>
       <div class="flex items-center gap-1.5 mt-2">
-        <select id="lt-${escapeAttr(r.paper_id)}" class="text-[11px] bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded px-1.5 py-1">
+        <select id="lt-${escapeAttr(r.paper_id)}" class="text-[11.5px] bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded px-1.5 py-1">
           ${LINK_TYPES.map(t => `<option value="${t}"${t === 'related' ? ' selected' : ''}>${t}</option>`).join('')}
         </select>
         <button onclick="linkPaper('${escapeJs(r.paper_id)}')" class="toolbar-btn btn-signal">Link</button>
-        <a href="/research/paper/${encodeURIComponent(r.paper_id)}/view" target="_blank" class="text-[11px] text-ink-500 hover:text-brand-600 ml-auto">Read ↗</a>
+        <a href="/research/paper/${encodeURIComponent(r.paper_id)}/view" target="_blank" class="text-[11.5px] text-ink-500 hover:text-brand-600 ml-auto">Read ↗</a>
       </div>
     </article>`;
 }

@@ -21,7 +21,7 @@
       <a href="{{ experiment.href }}" class="space-row">
         <div class="space-row-title">{{ experiment.name }}</div>
         <div class="space-meta">{{ experiment.scheduled_for or 'Not scheduled' }}{% if experiment.equipment %} · {{ experiment.equipment }}{% endif %}</div>
-        <span class="chip {% if experiment.status == 'in_progress' %}chip-warn{% else %}chip-brand{% endif %}">{{ experiment.status.replace('_', ' ') }}</span>
+        <span class="chip {% if experiment.status == 'in_progress' %}chip-warn{% else %}chip-brand{% endif %}">{{ experiment.status.replace('_', ' ') | capitalize }}</span>
         <div class="space-meta">{% if experiment.manuscript_title %}Manuscript · {{ experiment.manuscript_title }}{% else %}No manuscript linked{% endif %}</div>
       </a>
     {% else %}<div class="space-empty">Prepare an experiment with its objective, methods, and equipment. <a href="/plan?new=experiment">Start preparation →</a></div>{% endfor %}

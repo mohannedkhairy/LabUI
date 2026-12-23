@@ -14,7 +14,7 @@
         {{ event_date('event-date-' ~ event.id, 'event_date_' ~ event.id,
                       timeline_values.get(event.id, event.occurred_on),
                       timeline_estimates.get(event.id, event.date_estimated), event.id, event.to_state == 'published') }}
-        {% if event.notes %}<p class="pub-muted" style="font-size:11px;margin-top:5px">{{ event.notes }}</p>{% endif %}
+        {% if event.notes %}<p class="pub-muted" style="font-size: 11.5px;margin-top:5px">{{ event.notes }}</p>{% endif %}
       </div>
       {% endfor %}
       <div class="pub-actions"><button class="pub-button primary" type="submit">Save timeline dates</button><a class="pub-button" href="/submissions/{{ sub.id }}#timeline">Cancel</a></div>

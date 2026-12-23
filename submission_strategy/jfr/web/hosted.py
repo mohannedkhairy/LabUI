@@ -24,7 +24,9 @@ SESSION_SECONDS = 30 * 24 * 3600
 MAX_FORM = 8192
 # The app icon and its manifest hold nothing private; phones fetch them without a cookie.
 PUBLIC_FILES = {"/static/labui.svg", "/static/icon-192.png", "/static/icon-512.png",
-                "/static/apple-touch-icon.png", "/static/manifest.webmanifest"}
+                "/static/apple-touch-icon.png", "/static/manifest.webmanifest", "/static/plates/film.webp",
+                "/static/fonts/bricolage-grotesque-latin-opsz-normal.woff2",
+                "/static/fonts/hanken-grotesk-latin-wght-normal.woff2"}
 FONTS = "https://fonts.googleapis.com", "https://fonts.gstatic.com"
 # Pages load everything from this app except optional web fonts. Blocking other
 # image and connection targets stops an injected instruction in a paper or web
@@ -165,7 +167,7 @@ class HostedAccess:
                 # caches; a changed file gets a new address (see templating.asset).
                 if path.startswith("/static/") and message["status"] in (200, 206, 304):
                     headers["Cache-Control"] = ("private, max-age=31536000, immutable" if versioned else
-                                                "private, max-age=604800" if path.startswith("/static/vendor/")
+                                                "private, max-age=604800" if path.startswith(("/static/vendor/", "/static/fonts/", "/static/plates/"))
                                                 else "private, no-cache")
                 else:
                     headers["Cache-Control"] = "private, no-store"

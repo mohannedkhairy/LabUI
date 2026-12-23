@@ -11,14 +11,13 @@
 
 {% block head %}
 <style>
-  .move-tag { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase;
-              color: var(--data); }
+  .move-tag { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--data); }
   .frame-line { font-size: 13.5px; line-height: 1.6; color: var(--ink-muted); }
   .frame-line b { color: var(--ink); font-weight: 600; }
   .phrase-row { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid var(--line); }
   .phrase-row:last-child { border-bottom: 0; }
-  .phrase-row .hide-btn { opacity: 0; transition: opacity .15s ease; color: var(--ink-faint); font-size: 11px;
-                          flex-shrink: 0; padding: 2px 6px; border-radius: 4px; }
+  .phrase-row .hide-btn { opacity: 0; transition: opacity .15s ease; color: var(--ink-faint); font-size: 11.5px;
+                          flex-shrink: 0; padding: 2px 6px; border-radius: calc(var(--radius-sm) * .6); }
   .phrase-row:hover .hide-btn { opacity: 1; }
   .phrase-row .hide-btn:hover { color: var(--danger); background: var(--sunken); }
   .sample-btn { width: 100%; text-align: left; padding: 9px 11px; border-radius: var(--radius-sm);
@@ -32,15 +31,14 @@
   .bank-num { font-family: var(--font-display); font-size: 26px; font-weight: 600; line-height: 1; color: var(--ink); }
   .conn-table { width: 100%; font-size: 12.5px; border-collapse: collapse; }
   .conn-table td, .conn-table th { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; }
-  .conn-table th { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase;
-                   color: var(--ink-faint); font-weight: 500; }
-  .conn-table .num { text-align: right; font-family: var(--font-mono); }
+  .conn-table th { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-faint); font-weight: 500; }
+  .conn-table .num { text-align: right; font-variant-numeric: tabular-nums; }
   .conn-table .over { color: var(--danger); font-weight: 600; }
   .style-tabs { width: auto; }
   .style-tabs button { flex: none; white-space: nowrap; padding: 5px 14px; font-size: 12.5px;
                        display: inline-flex; align-items: center; gap: 6px; }
-  .tab-n { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-faint); }
-  .style-tabs button.on .tab-n { color: var(--signal); }
+  .tab-n { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--ink-muted); }
+  .style-tabs button.on .tab-n { color: inherit; }
 </style>
 {% endblock %}
 
@@ -66,7 +64,7 @@
     <div class="px-4 pt-4 pb-1">
       <div class="flex items-center justify-between">
         <div class="eyebrow">Style samples</div>
-        <span id="samples-count" class="font-mono text-[11px]" style="color: var(--ink-faint)">—</span>
+        <span id="samples-count" class="tabular-nums text-[11.5px]" style="color: var(--ink-faint)">—</span>
       </div>
     </div>
 
@@ -78,8 +76,8 @@
             <span id="bank-sentences" class="bank-num">—</span>
             <span class="text-[12px]" style="color: var(--ink-muted)">sentences in <b id="bank-moves">—</b> moves</span>
           </div>
-          <div id="bank-note" class="text-[11px] mt-1.5" style="color: var(--ink-muted)">Mined from your samples.</div>
-          <span role="link" tabindex="0" class="inline-block text-[11px] mt-1.5 hover:underline" style="color: var(--data)"
+          <div id="bank-note" class="text-[11.5px] mt-1.5" style="color: var(--ink-muted)">Mined from your samples.</div>
+          <span role="link" tabindex="0" class="inline-block text-[11.5px] mt-1.5 hover:underline" style="color: var(--data)"
                 onclick="event.stopPropagation(); showTab('phrases')"
                 onkeydown="if(event.key==='Enter'){event.stopPropagation(); showTab('phrases');}">Browse the phrase bank →</span>
         </div>
@@ -101,7 +99,7 @@
     <div id="reader-header" class="px-5 py-3 flex items-center justify-between gap-3" style="display:none; border-bottom: 1px solid var(--line)">
       <div class="min-w-0">
         <h3 id="reader-title" class="font-semibold text-sm truncate"></h3>
-        <div id="reader-meta" class="text-[11px] mt-0.5" style="color: var(--ink-faint)"></div>
+        <div id="reader-meta" class="text-[11.5px] mt-0.5" style="color: var(--ink-faint)"></div>
       </div>
       <div class="flex gap-2 flex-shrink-0" id="reader-actions">
         <button onclick="deleteCurrent()" class="toolbar-btn">Delete</button>
@@ -114,7 +112,7 @@
       <div class="max-w-3xl mt-8 pt-5" style="border-top: 1px solid var(--line)">
         <div class="flex items-baseline justify-between gap-3 mb-1">
           <div class="eyebrow">Moves in this sample</div>
-          <span id="sample-moves-count" class="font-mono text-[11px]" style="color: var(--ink-faint)"></span>
+          <span id="sample-moves-count" class="tabular-nums text-[11.5px]" style="color: var(--ink-faint)"></span>
         </div>
         <p class="text-[12px] mb-2" style="color: var(--ink-faint)">
           Each sentence is matched to the Phrase Bank frame it follows; the frame's words are in bold.
@@ -134,7 +132,7 @@
         <div>
           <div class="flex items-baseline justify-between mb-1">
             <div class="eyebrow">Moves found across your samples</div>
-            <button id="ov-restore" onclick="restoreHidden()" class="text-[11px] hover:underline" style="color: var(--ink-faint); display:none">Restore hidden</button>
+            <button id="ov-restore" onclick="restoreHidden()" class="text-[11.5px] hover:underline" style="color: var(--ink-faint); display:none">Restore hidden</button>
           </div>
           <div id="ov-moves"></div>
         </div>
@@ -154,7 +152,7 @@
       <div class="px-5 py-2.5 flex items-center gap-2 flex-wrap" style="border-top: 1px solid var(--line)">
         <button onclick="saveSample()" class="toolbar-btn btn-signal">Save sample</button>
         <button onclick="cancelEdit()" class="toolbar-btn">Cancel</button>
-        <span class="ml-auto text-[10.5px]" style="color: var(--ink-faint)">Saved to <span class="font-mono">data/style/</span>; its sentences join your phrase bank straight away. A few strong paragraphs per section beat many weak ones.</span>
+        <span class="ml-auto text-[11.5px]" style="color: var(--ink-faint)">Saved to <span class="font-mono">data/style/</span>; its sentences join your phrase bank straight away. A few strong paragraphs per section beat many weak ones.</span>
       </div>
     </div>
 
@@ -252,7 +250,7 @@ function pushTheme() {
     if (v) vars[inner] = v;
   }
   const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-  const fontHref = document.getElementById('font-css')?.href || null;
+  const fontHref = new URL({{ asset('fonts.css') | tojson }}, location.origin).href;
   f.contentWindow.postMessage({type: 'labui-theme', theme, vars, fontHref}, '*');
 }
 window.addEventListener('message', (e) => {
@@ -323,7 +321,7 @@ function renderSampleList() {
     return `
     <button class="sample-btn ${s.id === currentSampleId ? 'on' : ''}" data-sample="${escapeHtml(s.id)}">
       <div class="font-medium text-[13px] truncate" style="color: var(--ink)">${escapeHtml(s.title)}</div>
-      <div class="text-[10.5px] mt-0.5 truncate font-mono" style="color: var(--ink-faint)">${s.chars.toLocaleString()} chars · ${new Date(s.modified * 1000).toLocaleDateString()}${tag ? ' · ' + tag : ''}</div>
+      <div class="text-[11.5px] mt-0.5 truncate font-mono" style="color: var(--ink-faint)">${s.chars.toLocaleString()} chars · ${new Date(s.modified * 1000).toLocaleDateString()}${tag ? ' · ' + tag : ''}</div>
       <div class="text-[11.5px] mt-1 clamp-2" style="color: var(--ink-muted)">${escapeHtml(s.preview)}</div>
     </button>`;
   }).join('');
@@ -407,7 +405,7 @@ function phraseRow(mv, e, showSample) {
     <div class="flex-1 min-w-0">
       <div class="move-tag">${escapeHtml(mv.move)} <span style="color: var(--ink-faint)">· ${escapeHtml(shortSec(mv.sec))}</span></div>
       <div class="frame-line mt-0.5">${frameHtml(e)}</div>
-      <div class="text-[10.5px] font-mono mt-0.5" style="color: var(--ink-faint)">frame <span style="color: var(--ink-muted)">${escapeHtml(e.pattern)}</span>${showSample ? ' · ' + escapeHtml(e.sample) : ''}</div>
+      <div class="text-[11.5px] tabular-nums mt-0.5" style="color: var(--ink-faint)">frame <span style="color: var(--ink-muted)">${escapeHtml(e.pattern)}</span>${showSample ? ' · ' + escapeHtml(e.sample) : ''}</div>
     </div>
     <button class="hide-btn" data-hide="${escapeHtml(e.id)}" title="Wrong move — leave this sentence out of the phrase bank">Not this move ✕</button>
   </div>`;
@@ -452,7 +450,7 @@ function showOverview() {
   document.getElementById('ov-openers-wrap').style.display = op.length ? 'block' : 'none';
   document.getElementById('ov-openers').innerHTML = op.map(o => `
     <div class="phrase-row"><div class="flex-1 min-w-0">
-      <div class="frame-line"><b>${escapeHtml(o.opener)} …</b> <span class="font-mono text-[11px]" style="color: var(--ink-faint)">×${o.count}</span></div>
+      <div class="frame-line"><b>${escapeHtml(o.opener)} …</b> <span class="tabular-nums text-[11.5px]" style="color: var(--ink-faint)">×${o.count}</span></div>
       <div class="text-[12px] mt-0.5 clamp-2" style="color: var(--ink-faint)">${escapeHtml(o.example)}</div>
     </div></div>`).join('');
 }

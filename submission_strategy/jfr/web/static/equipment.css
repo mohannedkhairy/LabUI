@@ -26,7 +26,7 @@
 .eq-editor legend { padding:0 7px; font-size:16px; font-family:var(--font-display); }
 .eq-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; width:100%; }
 .eq-form label { display:flex; flex-direction:column; gap:6px; min-width:0; width:100%; font-size:12px; color:var(--ink-muted); }
-.eq-form small { color:var(--ink-faint); font-size:11px; line-height:1.6; }
+.eq-form small { color:var(--ink-faint); font-size: 11.5px; line-height:1.6; }
 .eq-editor label:has(textarea) { margin-top:16px; }
 .eq-form textarea { resize:vertical; }
 .eq-actions { display:flex; flex-wrap:wrap; gap:10px; }
@@ -55,8 +55,8 @@
 .eq-upload { border-bottom:1px solid var(--line); padding-bottom:22px; margin-bottom:22px; }
 .eq-gallery { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
 .eq-file { min-width:0; border:1px solid var(--line); border-radius:var(--radius-sm); padding:12px; }
-.eq-file img,.eq-pdf { width:100%; height:150px; object-fit:contain; background:var(--sunken); margin-bottom:10px; border-radius:4px; }
-.eq-pdf { display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); color:var(--ink-faint); }
+.eq-file img,.eq-pdf { width:100%; height:150px; object-fit:contain; background:var(--sunken); margin-bottom:10px; border-radius:calc(var(--radius-sm) * .6); }
+.eq-pdf { display:flex; align-items:center; justify-content:center; font-variant-numeric: tabular-nums; color:var(--ink-faint); }
 .eq-file strong { display:block; font-size:13px; overflow-wrap:anywhere; }.eq-file form { margin-top:12px; }
 @media(max-width:1100px) { .eq-grid,.eq-gallery { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:750px) { .eq-columns { grid-template-columns:minmax(0,1fr); }.eq-fields { grid-template-columns:minmax(0,1fr); } }

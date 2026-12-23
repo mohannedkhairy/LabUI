@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Appearance{% endblock %}
+{% block heading %}Appearance{% endblock %}
+{% block subtitle %}Choices apply at once and are kept in this browser{% endblock %}
+{% block header_actions %}<button type="button" class="toolbar-btn" data-look-reset>Reset to standard</button>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('appearance.css') }}">{% endblock %}
+{% macro choice(kind, label, options) %}
+<div class="look-row">
+  <h3 id="look-{{ kind }}">{{ label }}</h3>
+  <div class="seg" role="group" aria-labelledby="look-{{ kind }}">{% for value, text in options %}<button type="button" data-look="{{ kind }}" data-value="{{ value }}">{{ text }}</button>{% endfor %}</div>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="look">
+  <section aria-labelledby="look-themes">
+    <div class="look-head"><h2 id="look-themes">Theme</h2>
+      <div class="seg" role="group" aria-label="Light or dark">{% for value, text in [('light', 'Light'), ('dark', 'Dark'), ('system', 'Same as device')] %}<button type="button" data-look="mode" data-value="{{ value }}">{{ text }}</button>{% endfor %}</div>
+    </div>
+    <div class="look-themes">
+      {% for key, p in appearance.palettes.items() %}
+      <button type="button" class="theme-card" data-look="palette" data-value="{{ key }}"
+              style="{% for name, c in p.light.items() %}--l-{{ name }}:{{ c }};{% endfor %}{% for name, c in p.dark.items() %}--d-{{ name }}:{{ c }};{% endfor %}--card:{{ [p.corners[0], 14] | min }}px;--ctl:{{ p.corners[1] }}px">
+        <span class="mini" aria-hidden="true">
+          <span class="mini-nav"><i></i><b></b><b class="on"></b><b></b><b></b></span>
+          <span class="mini-page">
+            <span class="mini-plate" {% if p.plate %}style="background-image:url({{ asset('plates/' + p.plate + '-s.webp') }})"{% endif %}></span>
+            <span class="mini-card"><em></em><em></em><u></u></span>
+          </span>
+        </span>
+        <span class="theme-name"><strong>{{ p.label }}</strong><small>{{ p.blurb }}</small></span>
+      </button>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section aria-labelledby="look-fonts">
+    <h2 id="look-fonts">Fonts</h2>
+    <div class="look-fonts">
+      {% for key, f in appearance.fonts.items() %}
+      <button type="button" class="font-card" data-look="font" data-value="{{ key }}" title="{{ f.blurb }}">
+        <span class="font-title" style="font-family:{{ f.display }};font-weight:{{ f.weight }};font-stretch:{{ f.width | default('100%') }};letter-spacing:{{ f.tight }}">Surface nanobubbles</span>
+        <span class="font-text" style="font-family:{{ f.sans }}">Zeta potential fell to −32 mV as the salt rose, while the mean diameter held near 140 nm.</span>
+        <span class="font-data" style="font-family:{{ f.mono }}">0.15 M NaCl  pH 7.4  Ø 140 nm</span>
+        <span class="theme-name"><strong>{{ f.label }}</strong><small>{{ f.blurb }}</small></span>
+      </button>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section aria-labelledby="look-details">
+    <h2 id="look-details">Details</h2>
+    <div class="tile look-rows">
+      {{ choice('nav', 'Navigation', [('theme', 'Theme colour'), ('light', 'Same as page')]) }}
+      {{ choice('corners', 'Corners', [('theme', 'From the theme'), ('square', 'Square'), ('soft', 'Soft'), ('round', 'Round')]) }}
+      {{ choice('density', 'Spacing', [('roomy', 'Roomy'), ('compact', 'Compact')]) }}
+      {{ choice('bg', 'Page background', [('plain', 'Plain'), ('grid', 'Graph paper'), ('dots', 'Dots')]) }}
+    </div>
+  </section>
+</div>
+{% endblock %}

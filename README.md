@@ -51,6 +51,9 @@ credentials, model weights, and local diagnostic reports stay outside Git.
   numbers), PDF through the print dialog, web page, Markdown, and BibTeX.
 - **Library care** — folders, bulk moves, sorting, corrected paper details that survive a new
   import, and missing years, journals and DOIs suggested from Crossref for your approval.
+- **Appearance** (`/appearance`, web edition) — nine themes in light and dark, eight font sets,
+  corners, spacing, navigation colour and page background. All fonts are bundled. Themes are defined in
+  `submission_strategy/jfr/web/themes.py` and their pictures are computed by `plates.py`.
 - **Hosted edition** — a sign-in page, cloud AI providers, token usage, and backup and
   restore in **Settings**. See [hosting on Altare](deploy/ALTARE.md).
 - **Markdown + LaTeX math** — chat answers, notes, and experiment results render Markdown with

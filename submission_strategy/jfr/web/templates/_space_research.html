@@ -22,7 +22,7 @@
   <section class="tile tile-flush space-panel">
     <div class="space-panel-heading"><h2>Research memory</h2><a href="/research/memory">All memories →</a></div>
     {% for finding in overview.findings %}
-      <div class="space-row"><span class="chip">{{ finding.memory_type }}</span><p class="space-row-title clamp-3" style="margin-top:8px">{{ finding.content }}</p></div>
+      <div class="space-row"><span class="chip">{{ finding.memory_type | capitalize }}</span><p class="space-row-title clamp-3" style="margin-top:8px">{{ finding.content }}</p></div>
     {% else %}<div class="space-empty">Findings saved from your research conversations will appear here.</div>{% endfor %}
   </section>
 </div>

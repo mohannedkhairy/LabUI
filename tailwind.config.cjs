@@ -4,6 +4,11 @@ const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 const ramp = (name) =>
   Object.fromEntries(STEPS.map((s) => [s, `rgb(var(--c-${name}-${s}) / <alpha-value>)`]));
 
+// Status colours named in templates (amber, red, green…) follow the theme's own, in light and dark alike.
+const STATUS = { amber: "warn", orange: "warn", red: "danger", rose: "danger", green: "live", emerald: "live", blue: "data", sky: "data", violet: "signal-ink" };
+const status = (colour) =>
+  Object.fromEntries(Object.entries(STATUS).map(([name, token]) => [name, Object.fromEntries(STEPS.map((s) => [s, colour(`var(--${token})`)]))]));
+
 module.exports = {
   darkMode: "class",
   content: [
@@ -12,6 +17,9 @@ module.exports = {
   ],
   theme: {
     extend: {
+      textColor: status((c) => c),
+      backgroundColor: status((c) => `color-mix(in srgb, ${c} 7%, var(--raised))`),
+      borderColor: status((c) => `color-mix(in srgb, ${c} 35%, transparent)`),
       // Font sets are CSS variables too (html[data-font="…"] in themes.css).
       fontFamily: {
         sans: ["var(--font-sans)"],
@@ -32,6 +40,11 @@ module.exports = {
         // those pages follow the selected palette too.
         gray: ramp("ink"),
         indigo: ramp("brand"),
+      },
+      // Corners follow the theme, or the choice made on the Appearance page.
+      borderRadius: {
+        DEFAULT: "calc(var(--radius-sm) * .6)", md: "var(--radius-sm)", lg: "var(--radius-sm)",
+        xl: "var(--radius)", "2xl": "var(--radius)",
       },
       boxShadow: {
         soft: "0 1px 0 rgba(23,21,18,0.04), 0 1px 2px rgba(23,21,18,0.04)",
