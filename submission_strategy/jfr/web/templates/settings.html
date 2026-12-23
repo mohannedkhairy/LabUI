@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Settings{% endblock %}
 {% block heading %}Settings{% endblock %}
-{% block subtitle %}AI providers, models and appearance{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/ai-settings.css">{% endblock %}
+{% block subtitle %}AI providers, usage, backup and appearance{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('ai-settings.css') }}">{% endblock %}
 {% block content %}
 <div class="ai-settings">
   {% if cloud %}
@@ -17,6 +17,11 @@
     <form id="ai-roles" class="tile tile-flush" hidden></form>
   </section>
   <p id="ai-status" class="ai-status" role="status" aria-live="polite"></p>
+  <section aria-labelledby="ai-usage-title">
+    <h2 id="ai-usage-title">AI usage</h2>
+    <p class="ai-help">What your providers reported for LabUI's requests. A cost appears only where the provider states one; your provider's own bill is the reference.</p>
+    <div class="tile tile-flush ai-usage" id="ai-usage"><p class="ai-help">Loading…</p></div>
+  </section>
   {% else %}
   <section><h2>AI models</h2><p class="ai-help">This installation uses its own model server, set in its environment file. Provider accounts are available in the hosted WebUI.</p></section>
   {% endif %}
@@ -24,9 +29,31 @@
     <h2 id="appearance-title">Appearance</h2>
     <div class="tile ai-appearance">
       <div class="seg"><button type="button" data-set-mode="light">Light</button><button type="button" data-set-mode="dark">Dark</button><button type="button" data-set-mode="system">System</button></div>
-      <p class="ai-help">Themes, fonts and backgrounds are under Appearance in the sidebar.</p>
+      <p class="ai-help">Themes, fonts and backgrounds are under <a class="text-link" href="/display">Appearance</a>.</p>
     </div>
   </section>
+  {% if hosted %}
+  <section aria-labelledby="backup-title">
+    <h2 id="backup-title">Backup</h2>
+    <p class="ai-help">One file with your manuscripts, notes, library, planner, equipment and conversations. Provider keys are not in it. Keep a copy somewhere else, because the server holds the only one.</p>
+    <div class="tile settings-stack" id="backup">
+      <p class="ai-help" id="backup-size">Measuring…</p>
+      <div class="ai-actions"><a class="toolbar-btn btn-signal" href="/api/backup?papers=true" download>Download with PDFs</a><a class="toolbar-btn" href="/api/backup?papers=false" download>Download without PDFs</a></div>
+      <hr>
+      <div><h3>Restore</h3><p class="ai-help">Records in the file replace the present ones. A copy of the present records is made first.</p></div>
+      <div class="ai-actions"><button type="button" class="toolbar-btn" id="backup-choose">Choose a backup file</button><input type="file" id="backup-file" accept=".zip,application/zip" hidden></div>
+      <progress id="backup-progress" max="1" hidden></progress>
+      <div id="backup-copies"></div>
+    </div>
+  </section>
+  <section aria-labelledby="access-title">
+    <h2 id="access-title">This device</h2>
+    <div class="tile settings-stack">
+      <p class="ai-help" style="margin:0">To open LabUI like an app, use “Add to Home Screen” on a phone or “Install” in a desktop browser.</p>
+      <div class="ai-actions"><button type="button" class="toolbar-btn" id="install" hidden>Install LabUI</button><form method="post" action="/logout"><button class="toolbar-btn">Sign out</button></form><a class="text-link" href="/api/docs">API reference</a></div>
+    </div>
+  </section>
+  {% endif %}
 </div>
 {% endblock %}
-{% block scripts %}{% if cloud %}<script src="/static/ai-settings.js" defer></script>{% endif %}{% endblock %}
+{% block scripts %}<script src="{{ asset('settings.js') }}" defer></script>{% if cloud %}<script src="{{ asset('ai-settings.js') }}" defer></script>{% endif %}{% endblock %}

@@ -1,68 +1,57 @@
 {% extends "base.html" %}
 {% block title %}Manuscripts{% endblock %}
 {% block heading %}Manuscripts{% endblock %}
-{% block header_actions %}
-  <a href="/manuscripts/new" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg">+ Add Manuscript</a>
-{% endblock %}
+{% block subtitle %}The papers you plan to submit, and where each one stands{% endblock %}
+{% block header_actions %}<a href="/manuscripts/new" class="toolbar-btn btn-signal">Add manuscript</a>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('pages.css') }}">{% endblock %}
 
 {% block content %}
-<nav aria-label="Manuscript status" class="flex flex-wrap gap-4 mb-4 text-sm">
+{% if total %}
+<nav aria-label="Manuscript status" class="seg mb-4" style="width: max-content; max-width: 100%">
   {% for key, label, count in [('', 'All', total), ('in-progress', 'In progress', total - published), ('published', 'Published', published)] %}
-  <a href="/manuscripts{% if key %}?status={{ key }}{% endif %}"
-     {% if status == key %}aria-current="page" class="font-semibold underline"{% else %}class="hover:underline"{% endif %}>{{ label }} · {{ count }}</a>
+  <a href="/manuscripts{% if key %}?status={{ key }}{% endif %}" {% if status == key %}aria-current="page" class="on"{% endif %}>{{ label }} · {{ count }}</a>
   {% endfor %}
 </nav>
+{% endif %}
 {% if manuscripts %}
-<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
-  <table class="w-full text-sm">
-    <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
-      <tr>
-        <th class="px-6 py-3 text-left">Title</th>
-        <th class="px-6 py-3 text-left">ID</th>
-        <th class="px-6 py-3 text-left">Principal Claim</th>
-        <th class="px-6 py-3 text-left">Techniques</th>
-        <th class="px-6 py-3 text-right">Added</th>
-        <th class="px-6 py-3"></th>
-      </tr>
-    </thead>
-    <tbody class="divide-y divide-gray-100">
-      {% for m in manuscripts %}
-      <tr class="hover:bg-gray-50">
-        <td class="px-6 py-3 text-gray-800 max-w-xs break-words">
-          <div class="font-medium">{{ m.title }}</div>
-          <span class="chip">{{ 'Published' if m.is_published else 'In progress' }}</span>
-          {% if m.authors %}<div class="text-xs text-gray-500">{{ m.authors.replace('\n', ' · ') }}</div>{% endif %}
-          {% if m.corresponding_author %}<div class="text-xs">Corresponding · {{ m.corresponding_author }}</div>{% endif %}
-          {% if m.target_journal %}<div class="text-xs">Target · {{ m.target_journal }}</div>{% endif %}
-          {% if m.unreadable or m.invalid_links %}<span class="text-xs">Check record</span>{% endif %}
-          {% with ms=m %}{% include "_manuscript_links.html" %}{% endwith %}
-        </td>
-        <td class="px-6 py-3 font-mono text-xs text-gray-400">{{ m.id }}</td>
-        <td class="px-6 py-3 text-gray-500 text-xs max-w-xs">{{ (m.principal_claim or '')[:80] }}…</td>
-        <td class="px-6 py-3">
-          {% set techs = m.techniques_json | from_json %}
-          {% for t in techs[:3] %}
-          <span class="inline-block bg-indigo-50 text-indigo-700 text-xs px-1.5 py-0.5 rounded mr-1">{{ t }}</span>
-          {% endfor %}
-          {% if techs | length > 3 %}<span class="text-gray-400 text-xs">+{{ techs|length - 3 }}</span>{% endif %}
-        </td>
-        <td class="px-6 py-3 text-right text-gray-400">{{ m.created_at[:10] }}</td>
-        <td class="px-6 py-3 text-right whitespace-nowrap">
-          {% if not m.is_published %}<a href="/recommend?ms={{ m.id }}" class="text-indigo-600 hover:underline text-xs mr-3">Recommend</a>{% endif %}
-          <a href="/manuscripts/{{ m.id }}/edit" class="text-gray-500 hover:underline text-xs mr-3">Edit</a>
-          <a href="/submissions?ms={{ m.id }}" class="text-gray-400 hover:underline text-xs">History</a>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<div class="ms-list">
+  {% for m in manuscripts %}
+  {% set techs = m.techniques_json | from_json %}
+  <article class="ms-row">
+    <div class="min-w-0">
+      <h2><a href="/manuscripts/{{ m.id }}/edit">{{ m.title }}</a></h2>
+      <div class="ms-meta">
+        <span class="chip {{ 'chip-success' if m.is_published }}">{{ 'Published' if m.is_published else 'In progress' }}</span>
+        {% if m.authors %}<span>{{ m.authors.replace('\n', ', ') }}</span>{% endif %}
+        {% if m.corresponding_author %}<span>Corresponding: {{ m.corresponding_author }}</span>{% endif %}
+        {% if m.target_journal %}<span>Target: {{ m.target_journal }}</span>{% endif %}
+        <span>Added {{ m.created_at[:10] }}</span>
+        {% if m.unreadable or m.invalid_links %}<span class="chip chip-warn">Check record</span>{% endif %}
+      </div>
+      {% if m.principal_claim %}<p class="ms-claim clamp-2">{{ m.principal_claim }}</p>{% endif %}
+      {% if techs or m.links %}
+      <div class="ms-tags">
+        {% for t in techs[:6] %}<span class="chip">{{ t }}</span>{% endfor %}
+        {% if techs | length > 6 %}<span class="help-text">and {{ techs | length - 6 }} more</span>{% endif %}
+        {% with ms=m %}{% include "_manuscript_links.html" %}{% endwith %}
+      </div>
+      {% endif %}
+    </div>
+    <div class="ms-actions">
+      {% if not m.is_published %}<a href="/recommend?ms={{ m.id }}" class="toolbar-btn">Find journals</a>{% endif %}
+      <a href="/submissions?ms={{ m.id }}" class="toolbar-btn">Submissions</a>
+      <a href="/manuscripts/{{ m.id }}/edit" class="toolbar-btn">Edit</a>
+    </div>
+  </article>
+  {% endfor %}
 </div>
 {% elif status %}
-<p>No manuscripts {{ 'published' if status == 'published' else 'in progress' }}. <a class="underline" href="/manuscripts">Show all manuscripts</a></p>
+<p class="help-text">No manuscripts {{ 'published' if status == 'published' else 'in progress' }}. <a class="text-link" href="/manuscripts">Show all manuscripts</a></p>
 {% else %}
-<div class="bg-white rounded-xl border border-gray-200 shadow-sm px-6 py-16 text-center">
-  <p class="text-gray-400 mb-4">No manuscripts yet.</p>
-  <a href="/manuscripts/new" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-5 py-2 rounded-lg">Add your first manuscript</a>
+<div class="tile empty-state">
+  <h2>No manuscripts yet</h2>
+  <p>Add a title, an abstract and the main claim. LabUI then compares it with journal scopes and follows each submission.</p>
+  <a href="/manuscripts/new" class="toolbar-btn btn-signal">Add your first manuscript</a>
 </div>
 {% endif %}
 {% endblock %}

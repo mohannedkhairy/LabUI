@@ -4,7 +4,7 @@
 {% block subtitle %}Weekly discoveries across journal articles and preprints{% endblock %}
 {% block header_actions %}<a href="{{ workspace.home }}" class="toolbar-btn">Research overview</a>{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="/static/scout.css">
+<link rel="stylesheet" href="{{ asset('scout.css') }}">
 <div id="scout-panel" data-scout-panel data-full="true">{% include "_scout_widget.html" %}</div>
 <div class="scout-layout">
   <aside class="tile scout-history">
@@ -61,4 +61,4 @@
   </section>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/scout.js" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('scout.js') }}" defer></script>{% endblock %}

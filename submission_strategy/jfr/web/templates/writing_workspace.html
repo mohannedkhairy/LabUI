@@ -2,6 +2,8 @@
 {% block title %}{{ project_id }} — Write{% endblock %}
 {% block heading %}Write{% endblock %}
 
+{% block head %}<link rel="stylesheet" href="{{ asset('writing.css') }}">{% endblock %}
+
 {% block content %}
 <style>
   /* ── Page-local only. Colour, type and component tokens come from base.html;
@@ -28,6 +30,10 @@
                container-type: inline-size; }
   /* Below this width the toolbar would wrap to a second row and steal a line
      from the manuscript, so the verbs drop back to their icons instead. */
+  @container (max-width: 1210px) {
+    #toolbar .tb-rule { display: none; }
+    #toolbar #editor-title { width: 96px !important; }
+  }
   @container (max-width: 1060px) {
     #toolbar .btn-label { display: none; }
     #toolbar .toolbar-btn { gap: 0; }
@@ -210,21 +216,29 @@
   <div class="tile tile-flush px-4 py-2 flex flex-wrap items-center gap-2">
     <input id="project-title" class="flex-1 min-w-48 bg-transparent text-[15px] font-semibold outline-none"
            style="color: var(--ink)" placeholder="Manuscript title" value="">
-    <div class="flex items-center gap-1.5">
-      <button onclick="exportMd()" class="toolbar-btn" title="Download the combined manuscript (sections + references)">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
-        .md
-      </button>
-      <button onclick="exportBib()" class="toolbar-btn" title="Download BibTeX of the cited papers">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
-        .bib
-      </button>
-      <a class="toolbar-btn" href="/research/chat?project=writing:{{ project_id | urlencode }}" target="_blank" rel="noopener">Ask about saved project</a>
+    <div class="project-actions flex flex-wrap items-center gap-1.5">
+      <details class="menu">
+        <summary class="toolbar-btn" title="Download the manuscript">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+          Export
+        </summary>
+        <div class="menu-body">
+          <button type="button" onclick="exportAs('docx')">Word<small>Equations, tables, figures and references</small></button>
+          <label><input type="checkbox" id="export-lines"> Number the lines, for reviewers</label>
+          <hr>
+          <button type="button" onclick="exportAs('print')">Print or PDF<small>Opens your browser's print window</small></button>
+          <button type="button" onclick="exportAs('html')">Web page<small>One file that works offline</small></button>
+          <button type="button" onclick="exportAs('md')">Markdown<small>All sections with references</small></button>
+          <button type="button" onclick="exportAs('bibtex')">BibTeX<small>Only the papers cited here</small></button>
+        </div>
+      </details>
+      <button type="button" onclick="openVersions()" class="toolbar-btn" title="Earlier versions of this section, and deleted sections">Versions</button>
+      <a class="toolbar-btn" href="/research/chat?project=writing:{{ project_id | urlencode }}" target="_blank" rel="noopener">Ask about it</a>
       <button id="push-jfr-btn" onclick="pushJfr()" class="toolbar-btn" title="Copy the title, abstract, claim and techniques to the manuscript tracker">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 14h6m-6 4h6"/></svg>
         <span id="push-jfr-label">Create manuscript</span>
       </button>
-      <button onclick="deleteProject()" class="toolbar-btn icon-btn" title="Delete project">
+      <button onclick="deleteProject()" class="toolbar-btn icon-btn" title="Delete manuscript" aria-label="Delete manuscript">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
       </button>
     </div>
@@ -418,7 +432,7 @@
           </div>
           <div class="flex items-center gap-2">
             <button class="toolbar-btn" onclick="resetFileLayout()">Reset section</button>
-            <button class="toolbar-btn" onclick="exportHtml()">Print / HTML</button>
+            <button class="toolbar-btn" onclick="exportAs('print')">Print or PDF</button>
           </div>
           <div style="border-top:1px solid var(--line); padding-top:12px">
             <div class="eyebrow mb-1.5">Figures & images</div>
@@ -457,30 +471,28 @@
   </div>
 </div>
 
+<dialog id="versions" class="sheet" aria-labelledby="versions-title">
+  <div class="sheet-head"><h2 id="versions-title">Versions</h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="versions-body">
+    <div class="versions-list scroll-thin"></div>
+    <div class="versions-text scroll-thin" tabindex="0" aria-live="polite"></div>
+  </div>
+  <div class="versions-foot">
+    <div class="help-text"><label><input type="checkbox" id="versions-marks" checked> Mark the changes</label><span style="margin-left:14px" id="versions-note"></span></div>
+    <button type="button" id="versions-restore" class="toolbar-btn btn-signal">Use this version</button>
+  </div>
+</dialog>
+
 {% endblock %}
 
 {% block scripts %}
 <!-- CodeMirror 5 — modes and addons the page actually uses. The previous list
      pointed at mode/overlay (it lives under addon/) and omitted gfm, so the
      editor fell back to plain text with no placeholder. -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/mode/overlay.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/markdown/markdown.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/gfm/gfm.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/display/placeholder.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/continuelist.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/comment/comment.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
-<script src="/static/writing_citations.js?v=1"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/marked-katex-extension@5/lib/index.umd.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<link rel="stylesheet" href="{{ asset('vendor/codemirror/codemirror.css') }}">
+<script src="{{ asset('vendor/codemirror/codemirror.min.js') }}"></script>
+<script src="{{ asset('writing_citations.js') }}"></script>
+{% include "_markdown.html" %}
 <script>
 const PROJECT_ID = "{{ project_id }}";
 let project = null;
@@ -493,9 +505,6 @@ let saving = false;
 let autosaveTimer = null;
 let cm = null;
 let pickerOpen = null;
-
-marked.use({ gfm: true, breaks: false });
-if (window.markedKatex) { try { marked.use(markedKatex({ throwOnError: false, nonStandard: true })); } catch (e) {} }
 
 function escapeHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fileTitle(slug) { const f = (project?.files || []).find(x => x.slug === slug); return f ? f.title : slug; }
@@ -687,11 +696,11 @@ function insertAsset(assetId) {
   dirty = true; updatePreview(); setStatus('Unsaved changes…');
 }
 
-function insertMath(display) {
+async function insertMath(display) {
   if (!cm) return;
   const example = display ? '\\frac{a}{b}' : 'E = mc^2';
-  const value = prompt(display ? 'LaTeX display expression:' : 'Inline LaTeX expression:', example);
-  if (value == null) return;
+  const value = await labui.askText('LaTeX, without the dollar signs.', { title: display ? 'Equation on its own line' : 'Equation in the text', value: example, confirm: 'Insert' });
+  if (!value) return;
   cm.replaceSelection(display ? `\n$$${value}$$\n` : `$${value}$`);
   cm.focus(); dirty = true; updatePreview(); setStatus('Unsaved changes…');
 }
@@ -885,8 +894,10 @@ async function selectFile(slug) {
   }
 }
 
-async function saveCurrent(silent) {
-  if (!currentFile || saving) return !dirty;
+// `reason` says why the text is replaced: the version list shows it.
+async function saveCurrent(silent, reason) {
+  while (saving) await new Promise(done => setTimeout(done, 50));
+  if (!currentFile) return true;
   if (!dirty && !silent) { setStatus('Saved'); return true; }
   saving = true;
   const content = cm.getValue();
@@ -894,8 +905,9 @@ async function saveCurrent(silent) {
   try {
     const r = await fetch(`/api/rag/projects/${encodeURIComponent(PROJECT_ID)}/files/${encodeURIComponent(currentFile)}`, {
       method: 'PUT', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({content})
+      body: JSON.stringify({content, reason, base_revision: reason === 'conflict' ? null : fileData?.revision})
     });
+    if (r.status === 409) { saving = false; return await settleConflict(content); }
     if (!r.ok) throw new Error((await r.json()).detail || 'HTTP ' + r.status);
     fileData = await r.json();
     dirty = cm.getValue() !== content;
@@ -915,6 +927,24 @@ async function saveCurrent(silent) {
       autosaveTimer = setTimeout(() => saveCurrent(true), 2500);
     }
   }
+}
+
+// Another device or tab saved this section after it was opened here.
+let settling = null;
+function settleConflict(content) {
+  return settling ||= (async () => {
+    setStatus('Changed on another device');
+    const mine = await labui.ask('This section was changed on another device or in another tab. Whichever text you do not keep stays in Versions.',
+      { title: 'Which text should stay?', confirm: 'Keep this one', cancel: 'Load the other' });
+    if (mine) { settling = null; dirty = true; return saveCurrent(true, 'conflict'); }
+    const url = `/api/rag/projects/${encodeURIComponent(PROJECT_ID)}`;
+    try { await labui.api(url + '/files/' + encodeURIComponent(currentFile) + '/versions', { content }); }
+    catch (e) { alert('This text could not be kept, so nothing was replaced: ' + e.message); return false; }
+    const slug = currentFile;
+    currentFile = null; dirty = false;
+    await selectFile(slug);
+    return true;
+  })().finally(() => { settling = null; });
 }
 
 function setStatus(t) {
@@ -983,10 +1013,10 @@ function updatePreview(force) {
   if (drawer !== 'preview' && !force) return;
   let html = renderWikilinks(renderCitations(src));
   try {
-    html = marked.parse(window.normalizeMath ? window.normalizeMath(html) : html);
+    html = marked.parse(normalizeMath(html), { breaks: false });
     html = renderPageBreaks(html);
     html = enhanceFigures(html);
-    if (window.DOMPurify) html = DOMPurify.sanitize(html, {USE_PROFILES: {html: true}});
+    html = sanitizeHtml(html);
   } catch (e) { html = `<pre>${escapeHtml(src)}</pre>`; }
   const refs = LabUICitations.unique(citeMap).map(c =>
     `<li>[${c.n}] ${escapeHtml(c.title || c.paper_id)}${c.authors ? ' — ' + escapeHtml(c.authors) : ''}${c.year ? ', ' + c.year : ''}. ` +
@@ -1113,11 +1143,14 @@ async function addFile() {
 }
 
 async function deleteFile(slug) {
-  if (!confirm(`Delete section "${fileTitle(slug)}"?`)) return;
+  if (currentFile === slug && !await saveCurrent(true)) return;
   const r = await fetch(`/api/rag/projects/${encodeURIComponent(PROJECT_ID)}/files/${encodeURIComponent(slug)}`, {method: 'DELETE'});
   if (!r.ok) { alert('Delete failed'); return; }
+  const title = fileTitle(slug);
   if (currentFile === slug) { currentFile = null; fileData = null; }
   await loadProject();
+  if (!project.files.length) { cm.setValue(''); dirty = false; }
+  labui.toast(`“${title}” deleted`, { action: { label: 'Find it in Versions', run: openVersions } });
 }
 
 async function reorder(i, delta) {
@@ -1177,8 +1210,8 @@ async function pushJfr() {
     setJfrBadge(d.jfr_manuscript_id);
     if (project) project.jfr_manuscript_id = d.jfr_manuscript_id;
     const msg = (d.created ? 'Created manuscript ' : 'Updated manuscript ') + d.jfr_manuscript_id;
-    if (confirm(msg + '.\n\nOpen journal-fit recommendations now?')) window.location.href = d.recommend_url;
-    else setStatus(msg);
+    setStatus(msg);
+    labui.toast(d.created ? 'Added to Manuscripts' : 'Manuscript record updated', { kind: 'ok', action: { label: 'Find journals', href: d.recommend_url } });
   } catch (e) {
     alert('Could not save the manuscript. ' + e.message);
   } finally { btn.disabled = false; }
@@ -1286,7 +1319,7 @@ function renderPhrases() {
   const list = document.getElementById('ph-list');
   if (!moves.length) {
     list.innerHTML = `<div class="p-4 text-xs" style="color: var(--ink-faint)">${
-      mineOnly && !phrases.samples ? 'No style samples yet — add some on the Writing Style page.' : 'No moves match.'}</div>`;
+      mineOnly && !phrases.samples ? 'No style samples yet — add some on the Writing style page.' : 'No moves match.'}</div>`;
     return;
   }
   list.innerHTML = moves.map(m => `
@@ -1461,6 +1494,7 @@ async function streamSSE(url, body, handlers) {
 }
 
 async function runWriter({instruction, draft, mode, btnId, insert}) {
+  if (currentFile && !await saveCurrent(true)) return;   // so that Versions holds the text before the change
   if (!currentFile) { alert('Open a section first.'); return; }
   const btn = document.getElementById(btnId);
   const label = btn.innerHTML;
@@ -1468,7 +1502,7 @@ async function runWriter({instruction, draft, mode, btnId, insert}) {
   btn.innerHTML = mode === 'revise' ? 'Revising…' : 'Drafting…';
   setStatus(mode === 'revise' ? 'revising…' : 'drafting…');
 
-  let collected = '';
+  let collected = '', sources = [];
   try {
     await streamSSE('/api/rag/query', {
       query: instruction,
@@ -1476,7 +1510,10 @@ async function runWriter({instruction, draft, mode, btnId, insert}) {
       section: currentSection() || null,
       write_mode: mode,
       draft_text: draft || null,
+      web_search: false,     // unpublished text stays out of web searches
+      keep: false,
     }, {
+      papers: (d) => { sources = d.papers || []; },
       token: (d) => { collected += d.text; setStatus(`${mode}… ${collected.split(/\s+/).length}w`); },
       done:  (d) => { if (d.answer) collected = d.answer; },
       error: (d) => { throw new Error(d.message || 'generation failed'); },
@@ -1490,38 +1527,37 @@ async function runWriter({instruction, draft, mode, btnId, insert}) {
 
   btn.disabled = false; btn.innerHTML = label;
   setStatus('—');
-  const text = (collected || '').trim();
+  const text = LabUICitations.fromNumbers((collected || '').trim(), sources);
   if (!text) { alert('The model returned nothing.'); return; }
   insert(text);
   dirty = true;
   updatePreview();
-  saveCurrent(true);
+  saveCurrent(true, 'ai');
 }
 
-function aiDraft() {
-  const what = prompt(
-    'What should this passage say?\n\n' +
-    'Give the findings, numbers, and conditions — the model supplies the prose, not the facts.\n' +
-    'e.g. "Results paragraph: NB concentration fell from 210 to 145 ×10⁶/mL over 30 d at 1 wt% NaCl; ' +
-    'zeta went from −38 to −21 mV (Fig. 3b)."');
+async function aiDraft() {
+  const what = await labui.askText('Give the findings, numbers and conditions. The model supplies the prose, not the facts.', {
+    title: 'What should this passage say?', confirm: 'Draft', multiline: true,
+    placeholder: 'NB concentration fell from 210 to 145 ×10⁶/mL over 30 d at 1 wt% NaCl; zeta went from −38 to −21 mV (Fig. 3b).' });
   if (!what) return;
   runWriter({
     instruction: what, draft: null, mode: 'draft', btnId: 'ai-draft-btn',
-    insert: (text) => insertAtCursor((cm.getValue().trim() ? '\n\n' : '') + text),
+    insert: (text) => {
+      const at = cm.getCursor(), all = cm.getRange({ line: 0, ch: 0 }, at), rest = cm.getRange(at, { line: cm.lineCount(), ch: 0 });
+      insertAtCursor((all.trim() ? '\n\n' : '') + text + (rest.trim() ? '\n\n' : ''));
+    },
   });
 }
 
-function aiRevise() {
+async function aiRevise() {
   if (!cm) return;
   const sel = cm.getSelection();
   const whole = !sel;
   const draft = whole ? cm.getValue() : sel;
   if (!draft.trim()) { alert('Nothing to revise — the section is empty.'); return; }
   const scope = whole ? 'the whole section' : 'the selected text';
-  if (!confirm(
-      `Revise ${scope} to the writing standard?\n\n` +
-      'Facts, numbers, and citations are preserved; register, rhythm, and connectives are reworked. ' +
-      'The result replaces ' + scope + ' — undo with ⌘Z if you do not like it.')) return;
+  if (!await labui.ask(`The model rewrites ${scope}. It is told to keep facts, numbers and citations, but check them. The present text stays in Versions.`,
+    { title: 'Revise ' + scope + '?', confirm: 'Revise' })) return;
   runWriter({
     instruction: `Revise this ${currentSection() || 'manuscript'} passage to the writing standard.`,
     draft, mode: 'revise', btnId: 'ai-revise-btn',
@@ -1529,13 +1565,11 @@ function aiRevise() {
   });
 }
 
-function exportMd() { window.location.href = `/api/rag/projects/${encodeURIComponent(PROJECT_ID)}/export?format=md`; }
-function exportBib() { window.location.href = `/api/rag/projects/${encodeURIComponent(PROJECT_ID)}/export?format=bibtex`; }
-function exportHtml() { window.open(`/api/rag/projects/${encodeURIComponent(PROJECT_ID)}/export?format=html`, '_blank'); }
-
 async function deleteProject() {
-  if (!confirm('Delete this project and all its sections? This cannot be undone.')) return;
-  await fetch(`/api/rag/projects/${encodeURIComponent(PROJECT_ID)}`, {method: 'DELETE'});
+  if (!await labui.ask('It stays in the trash on the Write page for 30 days.', { title: 'Delete this manuscript?', confirm: 'Delete', danger: true })) return;
+  if (!await saveCurrent(true)) return;
+  try { await labui.api('/api/rag/projects/' + encodeURIComponent(PROJECT_ID), undefined, 'DELETE'); }
+  catch (e) { alert('Could not delete the manuscript: ' + e.message); return; }
   window.location.href = '/write';
 }
 
@@ -1575,4 +1609,5 @@ document.addEventListener('DOMContentLoaded', async () => {
   fitWorkspace();
 });
 </script>
+<script src="{{ asset('writing-tools.js') }}"></script>
 {% endblock %}

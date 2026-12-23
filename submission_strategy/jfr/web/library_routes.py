@@ -4,6 +4,7 @@ import sqlite3
 import unicodedata
 from jfr.scout.sources import normalize_doi
 from uuid import uuid4
+from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from jfr.config import get_settings
@@ -34,13 +35,13 @@ def _papers():
         fields = [x for x in ['paper_id', 'title', 'authors', 'year', 'doi', 'journal', 'abstract', 'source_pdf'] if x in columns]
         if 'paper_id' not in fields:
             return []
-        return [dict(r) for r in conn.execute('SELECT '+','.join(fields)+' FROM papers ORDER BY title COLLATE NOCASE, paper_id')]
+        return [dict(r) for r in conn.execute('SELECT '+','.join(fields)+',rowid AS added FROM papers ORDER BY title COLLATE NOCASE, paper_id')]
     finally:
         conn.close()
 
 
 @router.get('/library')
-def library_list(q: str = '', folder: str = '', page: int = Query(1, ge=1), page_size: int = Query(30, ge=1, le=100)):
+def library_list(q: str = '', folder: str = '', sort: Literal['title', 'year', 'added'] = 'title', page: int = Query(1, ge=1), page_size: int = Query(30, ge=1, le=100)):
     papers = _papers()
     conn = _conn()
     try:
@@ -56,8 +57,11 @@ def library_list(q: str = '', folder: str = '', page: int = Query(1, ge=1), page
     unfiled = sum(p['paper_id'] not in membership for p in papers)
     query = q.casefold().strip()
     papers = [p for p in papers if (not folder or (folder == 'unfiled' and p['paper_id'] not in membership) or membership.get(p['paper_id']) == folder) and (not query or query in ' '.join(str(p.get(k) or '') for k in ['title','authors','year','doi','journal']).casefold())]
+    if sort != 'title':   # newest first; papers without a year come last
+        papers.sort(key=lambda p: p.get(sort) if isinstance(p.get(sort), int) else 0, reverse=True)
     total = len(papers)
     for p in papers:
+        p.pop('added', None)
         p['folder_id'] = membership.get(p['paper_id'])
         p['note_count'] = reviews.get(p['paper_id'], {}).get('note_count', 0)
         p['has_pdf'] = bool(p.pop('source_pdf', None))

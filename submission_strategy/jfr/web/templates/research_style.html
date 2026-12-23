@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Writing Style{% endblock %}
-{% block heading %}Writing Style{% endblock %}
+{% block title %}Writing style{% endblock %}
+{% block heading %}Writing style{% endblock %}
 {% block subtitle %}Your own prose, and the phrase bank it feeds — the Style Writer drafts in this voice{% endblock %}
 {% block header_actions %}
   <button onclick="newSample()" class="toolbar-btn btn-signal">
@@ -529,7 +529,7 @@ function cancelEdit() {
 
 async function deleteCurrent() {
   if (!currentSampleId) return;
-  if (!confirm('Delete this style sample? Its sentences leave your phrase bank too.')) return;
+  if (!await labui.ask('Its sentences leave your phrase bank too.', { title: 'Delete this style sample?', confirm: 'Delete', danger: true })) return;
   await fetch('/api/rag/style/' + encodeURIComponent(currentSampleId), {method: 'DELETE'});
   currentSampleId = null;
   await Promise.all([loadSamples(), loadBank()]);

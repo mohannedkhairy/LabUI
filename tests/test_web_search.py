@@ -30,6 +30,12 @@ def _result(href, title="t", body="b"):
 
 
 class WebSearchTests(unittest.TestCase):
+    def test_results_without_a_web_address_are_dropped(self):
+        cls, _ = _ddgs_mock([_result("/goto?url=abc"), _result("javascript:alert(1)"), _result("https://example.com/a")])
+        with patch("ddgs.DDGS", cls):
+            results = ws.web_search("nanobubble stability", max_results=4)
+        self.assertEqual([r["url"] for r in results], ["https://example.com/a"])
+
     def test_query_is_plain_and_uses_multi_engine_fallback(self):
         cls, instance = _ddgs_mock([_result("https://example.com/a")])
         with patch("ddgs.DDGS", cls):

@@ -2,11 +2,11 @@
 {% block title %}Equipment inventory{% endblock %}
 {% block heading %}Equipment inventory{% endblock %}
 {% block subtitle %}Your instruments, service dates, and vendor history{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/equipment.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('equipment.css') }}">{% endblock %}
 {% block header_actions %}<a href="/equipment/new" class="toolbar-btn btn-signal">Add equipment</a>{% endblock %}
 {% block content %}
 <div class="eq-summary" aria-label="Inventory summary">
-  <a href="/equipment"><strong>{{ inventory.summary.total }}</strong> equipment records</a>
+  <a href="/equipment"><strong>{{ inventory.summary.total }}</strong> instrument{{ 's' if inventory.summary.total != 1 }}</a>
   <a href="/equipment?due=now"><strong>{{ inventory.summary.attention }}</strong> due today or overdue</a>
   <a href="/equipment?due=soon"><strong>{{ inventory.summary.due_soon }}</strong> due within 30 days</a>
 </div>
@@ -36,7 +36,7 @@
   {% else %}<div class="tile eq-empty"><h2 class="font-display">{{ 'No matching equipment' if q or status or due else 'Start your equipment inventory' }}</h2><p>{{ 'Try a different search or clear the filters.' if q or status or due else 'Add an instrument to keep its details, photos, maintenance, and vendor conversations together.' }}</p>{% if not (q or status or due) %}<a href="/equipment/new" class="toolbar-btn btn-signal">Add your first item</a>{% endif %}</div>{% endfor %}
 </div>
 <nav class="eq-pagination" aria-label="Inventory pages">
-  <span class="eq-meta">{{ inventory.total }} matching records</span>
+  <span class="eq-meta">{{ inventory.total }} matching record{{ 's' if inventory.total != 1 }}</span>
   {% if inventory.offset>0 %}<a class="toolbar-btn" href="?{{ {'q':q,'status':status,'due':due,'offset':[0,inventory.offset-inventory.limit]|max}|urlencode }}">← Previous</a>{% endif %}
   {% if inventory.offset+inventory.limit<inventory.total %}<a class="toolbar-btn" href="?{{ {'q':q,'status':status,'due':due,'offset':inventory.offset+inventory.limit}|urlencode }}">Next →</a>{% endif %}
 </nav>

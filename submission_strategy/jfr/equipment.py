@@ -257,6 +257,20 @@ def summary(conn):
     return dict(row)
 
 
+DUE = """SELECT equipment_id,reason,due_on FROM (
+ SELECT id AS equipment_id,'Maintenance due' AS reason,next_maintenance_on AS due_on FROM equipment
+ UNION ALL SELECT id,'Calibration due',calibration_due_on FROM equipment
+ UNION ALL SELECT equipment_id,title,scheduled_for FROM equipment_maintenance WHERE status IN ('planned','in_progress')
+ UNION ALL SELECT equipment_id,'Follow up: '||subject,follow_up_on FROM equipment_interaction WHERE status='open')"""
+
+
+def due_by(conn, until):
+    """Every dated reminder of equipment in use, up to and including `until`."""
+    return [dict(row) for row in conn.execute(
+        "SELECT e.id,e.name,d.reason,d.due_on FROM (" + DUE + """) d JOIN equipment e ON e.id=d.equipment_id
+        WHERE e.status!='retired' AND d.due_on<=? ORDER BY d.due_on,e.name LIMIT 40""", (until,))]
+
+
 def list_equipment(conn, *, q="", status="", due="", limit=50, offset=0):
     today = date.today()
     terms, params = [], []

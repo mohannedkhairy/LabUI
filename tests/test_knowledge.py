@@ -492,6 +492,7 @@ class ResearchAPITests(Fixture):
             patch.object(rag, "_web_search") as web,
             patch.object(rag._mem, "search_memories") as memories,
             patch.object(rag._mem, "add_turn"),
+            patch.object(rag._mem, "get_session", return_value={"turns": []}),
         ):
             result = rag.api_query(
                 rag.QueryBody(

@@ -3,7 +3,7 @@
 {% block title %}{{ equipment.name }}{% endblock %}
 {% block heading %}{{ equipment.name }}{% endblock %}
 {% block subtitle %}{{ [equipment.manufacturer,equipment.model,equipment.location] | select | join(' · ') or 'Equipment record' }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/equipment.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('equipment.css') }}">{% endblock %}
 {% block header_actions %}<a href="/equipment" class="toolbar-btn">Inventory</a><a href="/equipment/{{ equipment.id }}/edit" class="toolbar-btn">Edit equipment</a>{% endblock %}
 {% block content %}
 <div class="eq-detail-meta"><span class="chip {% if equipment.status=='out_of_service' %}chip-danger{% elif equipment.status=='maintenance' %}chip-warn{% else %}chip-brand{% endif %}">{{ equipment_statuses[equipment.status] }}</span>{% if equipment.asset_tag %}<span>Asset {{ equipment.asset_tag }}</span>{% endif %}{% if equipment.serial_number %}<span>Serial {{ equipment.serial_number }}</span>{% endif %}</div>

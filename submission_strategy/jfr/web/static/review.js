@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 const API=pid=>'/api/rag/review/paper/'+encodeURIComponent(pid);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>crypto.randomUUID();
-function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2200);}
+function toast(s){labui.toast(s);}
 async function request(url,options){const r=await fetch(url,options);if(!r.ok)throw Error('Request failed ('+r.status+')');return r;}
 function snapshot(){return structuredClone({marks,notes});}
 function history(){undoStack.push(snapshot());undoStack=undoStack.slice(-50);redoStack=[];}
@@ -110,9 +110,11 @@ $('paperInput').oninput=()=>{clearTimeout(paperSearchTimer);paperSearchTimer=set
 $('loadBtn').onclick=openChosenPaper;$('paperInput').onkeydown=e=>{if(e.key==='Enter')openChosenPaper();};
 $('noteAdd').onclick=()=>newNote();$('noteSave').onclick=saveNote;$('noteCancel').onclick=()=>{$('noteForm').hidden=true;editId=null;};$('noteEditor').onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')saveNote();};
 $('undoBtn').onclick=undo;$('redoBtn').onclick=redo;$('saveBtn').onclick=()=>saveAll().catch(()=>{});$('matchBtn').onclick=()=>Rpane.num(Lpane.page);
-$('browseBtn').onclick=async()=>{try{const list=await(await request('/api/rag/review/papers')).json();const pid=prompt('Reviewed papers:\n'+list.map((x,i)=>(i+1)+'. '+(x.title||x.paper_id)).join('\n')+'\nEnter paper ID:');if(pid){const n=Number(pid);openPaper(Number.isInteger(n)&&n>=1&&n<=list.length?list[n-1].paper_id:pid);}}catch(e){toast(e.message);}};
+$('browseBtn').onclick=async()=>{let list;try{list=await labui.api('/api/rag/review/papers');}catch(e){toast(e.message);return;}
+ const {el}=labui,dialog=el('dialog',{className:'sheet'},el('div',{className:'sheet-head'},el('h2',{textContent:'Reviewed papers'}),el('button',{type:'button',className:'icon-btn',textContent:'✕',ariaLabel:'Close',onclick:()=>dialog.close()})),el('div',{className:'sheet-body'},...(list.length?list.map(p=>el('button',{type:'button',className:'module-row',style:'width:100%;text-align:left;white-space:normal;height:auto;padding-block:9px',textContent:p.title||p.paper_id,onclick:()=>{dialog.close();openPaper(p.paper_id);}})):[el('p',{className:'help-text',textContent:'No paper has marks or review notes yet.'})])));
+ dialog.onclose=()=>dialog.remove();document.body.append(dialog);labui.openSheet(dialog);};
 $('exportBtn').onclick=async()=>{try{await saveAll();if(!currentPid)return;const r=await request(API(currentPid)+'/export'),url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='review-'+currentPid.replace(/[^\w.-]/g,'_')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){toast(e.message);}};
 document.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{color=b.dataset.color;document.querySelectorAll('[data-color]').forEach(x=>x.classList.toggle('active',x===b));});
 document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();}});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
-if(typeof pdfjsLib!=='undefined'){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';setTool('read');const seed=$('paperIdSeed')?.value;if(seed)openPaper(seed);}else{$('statusPill').textContent='PDF viewer unavailable — reload to retry';}
+if(typeof pdfjsLib!=='undefined'){pdfjsLib.GlobalWorkerOptions.workerSrc='/static/vendor/pdfjs/pdf.worker.min.js';setTool('read');const seed=$('paperIdSeed')?.value;if(seed)openPaper(seed);}else{$('statusPill').textContent='PDF viewer unavailable — reload to retry';}

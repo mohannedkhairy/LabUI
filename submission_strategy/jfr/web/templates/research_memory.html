@@ -1,86 +1,90 @@
 {% extends "base.html" %}
-{% block title %}Memory{% endblock %}
-{% block heading %}Research Lab — Memory{% endblock %}
-
-{% block content %}
-<div class="space-y-4">
-  <div class="bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-800 rounded-xl p-4 flex gap-2">
-    <input id="mem-q" type="text" placeholder="Search memories semantically…"
-           onkeydown="if(event.key==='Enter') searchMemories()"
-           class="flex-1 bg-ink-50 dark:bg-ink-800 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brand-400">
-    <button onclick="searchMemories()" class="bg-brand-600 hover:bg-brand-700 text-white text-sm px-4 rounded-lg">Search</button>
-    <button onclick="loadAllMemories()" class="bg-ink-100 dark:bg-ink-800 text-ink-700 dark:text-ink-200 text-sm px-3 rounded-lg">All</button>
-  </div>
-  <div id="memory-list" class="space-y-2">
-    <div class="text-ink-400 text-center py-8 text-sm">Loading memories…</div>
-  </div>
-</div>
+{% block title %}Research memory{% endblock %}
+{% block heading %}Research memory{% endblock %}
+{% block subtitle %}Findings that chats look up before they answer{% endblock %}
+{% block header_actions %}<button type="button" class="toolbar-btn btn-signal" id="mem-add">{{ module_icon('Add', 14) }}Add a finding</button>{% endblock %}
+{% block head %}
+<style>
+  .mem-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .mem-bar input { flex: 1 1 240px; min-width: 0; }
+  .mem-bar .seg { width: auto; overflow-x: auto; }
+  .mem-bar .seg button { flex: none; padding: 5px 12px; }
+  .mem-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .mem-row > .chip { justify-self: start; }
+  .mem-row:last-child { border-bottom: 0; }
+  .mem-row .md-body { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+  .mem-row .md-body > :last-child { margin-bottom: 0; }
+  .mem-row small { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-muted); }
+  @media (max-width: 640px) { .mem-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 14px; } .mem-row > .chip { grid-column: 1; justify-self: start; } .mem-row > div { grid-column: 1 / -1; grid-row: 2; } .mem-row > button { grid-row: 1; grid-column: 2; } }
+</style>
 {% endblock %}
-
+{% block content %}
+<div class="max-w-4xl">
+  <form class="mem-bar" id="mem-form" role="search">
+    <input id="mem-q" type="search" class="field" placeholder="Search by meaning or word" aria-label="Search research memory" enterkeyhint="search">
+    <div class="seg" id="mem-kinds"><button type="button" class="on" data-kind="">All</button><button type="button" data-kind="finding">Findings</button><button type="button" data-kind="hypothesis">Hypotheses</button><button type="button" data-kind="insight">Insights</button><button type="button" data-kind="question">Questions</button></div>
+  </form>
+  <div class="tile tile-flush" id="memory-list"><p class="empty-state">Loading…</p></div>
+</div>
+<dialog class="sheet" id="mem-sheet"><form>
+  <div class="sheet-head"><h2>Add to research memory</h2><button type="button" class="icon-btn" aria-label="Close" onclick="this.closest('dialog').close()">✕</button></div>
+  <div class="sheet-body">
+    <label class="form-field"><span>What should chats remember?</span><textarea class="field" name="content" rows="4" maxlength="2000" required placeholder="One statement, with its conditions and numbers"></textarea></label>
+    <label class="form-field"><span>Kind</span><select class="field" name="memory_type"><option value="finding">Finding</option><option value="hypothesis">Hypothesis</option><option value="insight">Insight</option><option value="question">Open question</option></select></label>
+  </div>
+  <div class="sheet-foot"><button type="button" class="toolbar-btn" onclick="this.closest('dialog').close()">Cancel</button><button class="toolbar-btn btn-signal">Save</button></div>
+</form></dialog>
+{% endblock %}
 {% block scripts %}
+{% include "_markdown.html" %}
 <script>
-const TYPE_STYLES = {
-  finding:    'bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300',
-  hypothesis: 'bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300',
-  insight:    'bg-violet-100 dark:bg-violet-900 text-violet-700 dark:text-violet-300',
-  question:   'bg-sky-100 dark:bg-sky-900 text-sky-700 dark:text-sky-300',
-  default:    'bg-ink-100 dark:bg-ink-800 text-ink-600 dark:text-ink-300',
-};
-
-document.addEventListener('DOMContentLoaded', loadAllMemories);
-
-async function loadAllMemories() {
-  const list = document.getElementById('memory-list');
-  list.innerHTML = '<div class="text-ink-400 text-center py-8 text-sm">Loading…</div>';
-  try {
-    const r = await fetch('/api/rag/memory');
-    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
-    renderMemories(await r.json());
-  } catch (e) {
-    list.innerHTML = `<div class="text-rose-500 text-sm">Failed: ${escapeHtml(e.message)}</div>`;
+(() => {
+  const { el, api, toast, ask } = labui;
+  const byId = id => document.getElementById(id);
+  const TONE = { finding: 'chip-success', hypothesis: 'chip-warn', insight: 'chip-brand', question: '' };
+  let items = [], kind = '', version = 0;
+  async function load() {
+    const q = byId('mem-q').value.trim(), mine = ++version;
+    try {
+      const found = q ? await api('/api/rag/memory/search', { query: q }) : await api('/api/rag/memory');
+      if (mine === version) { items = found; render(); }
+    } catch (error) { if (mine === version) byId('memory-list').replaceChildren(el('p', { className: 'empty-state', textContent: error.message })); }
   }
-}
-
-async function searchMemories() {
-  const q = document.getElementById('mem-q').value.trim();
-  if (!q) { loadAllMemories(); return; }
-  const list = document.getElementById('memory-list');
-  list.innerHTML = '<div class="text-ink-400 text-center py-8 text-sm"><span class="spinner"></span> Searching…</div>';
-  try {
-    const r = await fetch('/api/rag/memory/search', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({query: q})
-    });
-    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
-    renderMemories(await r.json());
-  } catch (e) {
-    list.innerHTML = `<div class="text-rose-500 text-sm">Failed: ${escapeHtml(e.message)}</div>`;
+  function render() {
+    const shown = items.filter(m => !kind || m.memory_type === kind);
+    byId('memory-list').replaceChildren(...(shown.length ? shown.map(row) : [el('div', { className: 'empty-state' }, el('h3', { textContent: items.length || byId('mem-q').value ? 'Nothing found' : 'Nothing remembered yet' }), el('p', { textContent: 'Findings are kept from chats when that is switched on in Settings. You can also add your own.' }))]));
   }
-}
-
-function renderMemories(items) {
-  const list = document.getElementById('memory-list');
-  if (!items || !items.length) {
-    list.innerHTML = '<div class="text-ink-400 text-center py-8 text-sm">No memories yet. Use the chat to generate findings.</div>'; return;
+  function row(m) {
+    const text = el('div', {}), body = el('div', { className: 'md-body' });
+    body.innerHTML = renderMarkdown(m.content);
+    text.append(body);
+    const when = m.created_at ? new Date(m.created_at * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const about = [m.source_query ? 'From “' + m.source_query + '”' : '', when].filter(Boolean).join(' · ');
+    if (about) text.append(el('small', { textContent: about }));
+    return el('article', { className: 'mem-row' }, el('span', { className: 'chip ' + (TONE[m.memory_type] || ''), textContent: m.memory_type || 'note' }), text,
+      el('button', { type: 'button', className: 'icon-btn', title: 'Forget this', ariaLabel: 'Forget this', textContent: '✕', onclick: async () => {
+        if (!await ask(m.content, { title: 'Forget this?', confirm: 'Forget', danger: true })) return;
+        try { await api('/api/rag/memory/' + encodeURIComponent(m.memory_id || m.id), undefined, 'DELETE'); load(); } catch (error) { toast(error.message, { kind: 'error' }); }
+      } }));
   }
-  list.innerHTML = items.map(m => {
-    const style = TYPE_STYLES[m.memory_type] || TYPE_STYLES.default;
-    return `
-      <article class="bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-800 rounded-xl p-4 flex gap-3">
-        <span class="text-[10px] font-semibold uppercase tracking-wide px-2 py-1 rounded-md self-start ${style}">${escapeHtml(m.memory_type || 'note')}</span>
-        <div class="flex-1 text-sm leading-relaxed text-ink-700 dark:text-ink-200">${escapeHtml(m.content)}</div>
-        <button onclick="deleteMemory('${escapeJs(m.memory_id || m.id)}')" class="text-ink-300 hover:text-rose-500 text-xs" title="Delete">✕</button>
-      </article>`;
-  }).join('');
-}
-
-async function deleteMemory(id) {
-  if (!confirm('Delete this memory?')) return;
-  await fetch('/api/rag/memory/' + encodeURIComponent(id), {method: 'DELETE'});
-  loadAllMemories();
-}
-
-function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function escapeJs(s)   { return String(s).replace(/'/g, "\\'"); }
+  let typing;
+  byId('mem-q').oninput = () => { clearTimeout(typing); typing = setTimeout(load, 350); };
+  byId('mem-form').onsubmit = e => { e.preventDefault(); clearTimeout(typing); load(); };
+  byId('mem-kinds').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    kind = b.dataset.kind;
+    byId('mem-kinds').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    render();
+  };
+  byId('mem-add').onclick = () => labui.openSheet(byId('mem-sheet'));
+  byId('mem-sheet').querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    try { await api('/api/rag/memory', Object.fromEntries(new FormData(e.target))); }
+    catch (error) { toast(error.message, { kind: 'error' }); return; }
+    e.target.reset(); byId('mem-sheet').close(); toast('Added to research memory', { kind: 'ok' }); load();
+  };
+  load();
+})();
 </script>
 {% endblock %}

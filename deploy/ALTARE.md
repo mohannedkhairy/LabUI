@@ -27,9 +27,11 @@ data stay separate.
    of GitHub, logs and chat. The app refuses to start without it. If variables
    are only available after creating the app, save the variable under
    **Deployments → Settings** to start the next deploy.
-4. Open the HTTPS address Altare provides. Sign in with **labui** and your
-   password. Use a private browser window to verify the login prompt. The
-   unauthenticated health check returns only `ok`.
+4. Open the HTTPS address Altare provides and enter your password on the
+   sign-in page. The device stays signed in for 30 days, until you choose
+   **Sign out**. Changing `LABUI_PASSWORD` signs out every device. Scripts can
+   use HTTP Basic with the user name **labui**. The unauthenticated health check
+   returns only `ok`.
 
 The launcher reads `PORT` and the app's `ALTARE_URL`. Set `LABUI_PUBLIC_URL`
 to the exact HTTPS origin if using a custom domain. The proxy must preserve
@@ -50,8 +52,26 @@ All library files live under `LABUI_DATA_DIR`, defaulting to
 directory. A new deployment may replace the working directory. Confirm a
 persistent folder with Altare and point `LABUI_DATA_DIR` there. Create a
 throwaway note, redeploy the same branch and check that the note survives.
-Keep separate backups. If storage does not survive a deploy, use this setup
-only for testing until you have persistent storage.
+If storage does not survive a deploy, use this setup only for testing until you
+have persistent storage.
+
+## Back up and restore
+
+**Settings → Backup** downloads one ZIP file with the databases, notes,
+manuscripts and, if you wish, the PDFs. Provider keys are left out. Download a
+backup before each new version. A restore first checks the whole file and keeps a
+copy of the present records, without the PDFs, under **Copies made before a
+restore**. Files that are not in the backup stay where they are.
+
+Deleted manuscripts stay under **Writing projects → Trash** for 30 days. The
+**Versions** button in the editor holds earlier texts of each section, also of
+deleted sections. Neither replaces a backup, since both live on the same server.
+
+## Try a branch without touching your library
+
+Create a second app from the branch with the settings above, its own password and
+its own data folder, and leave `LABUI_PUBLIC_URL` unset or set it to the address of
+that second app. Your own app and its records are not involved.
 
 ## Connect an AI provider
 
@@ -87,6 +107,10 @@ app's user, and are never sent back to the browser. If storage does not survive 
 deploy, set `OPENROUTER_API_KEY`, `DASHSCOPE_API_KEY`, `OPENAI_API_KEY` or
 `ANTHROPIC_API_KEY` as a production variable instead. A key saved in Settings
 takes precedence over the variable.
+
+**Settings → AI usage** adds up the requests and tokens of each model, and the cost
+where the provider reports it. Text that you draft or revise in the editor goes to
+your writing model only. It is not used for web searches or research memory.
 
 By default, new papers are summarized and findings from chats are saved
 automatically with the background model. Clear the checkbox under **Models** to

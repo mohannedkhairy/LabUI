@@ -44,5 +44,10 @@
   "Collapse sidebar": "panel-left-close",
   "Close": "x",
   "Expand": "chevron-down",
-  "Dark mode": "moon"
+  "Dark mode": "moon",
+  "Add": "plus",
+  "Menu": "menu",
+  "Sign out": "log-out",
+  "Shortcuts": "keyboard",
+  "/api/docs": "code-xml"
 }

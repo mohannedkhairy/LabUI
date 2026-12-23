@@ -1,0 +1,57 @@
+.notes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); gap: 14px; }
+.notes-search { padding: 10px; }
+#sidebar-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
+.notes-folder-add { padding: 10px 14px; border-top: 1px solid var(--line); text-align: left; }
+.notes-folder { display: flex; align-items: center; gap: 4px; margin-top: 8px; border-radius: 7px; }
+.notes-folder > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 6px 7px; font-size: 12.5px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.notes-folder > button:first-child::before { content: "›"; flex: none; width: 9px; color: var(--ink-faint); transition: transform .15s; }
+.notes-folder > button[aria-expanded="true"]::before { transform: rotate(90deg); }
+.notes-folder small { font: 11px var(--font-mono); color: var(--ink-faint); }
+.notes-folder .icon-btn { min-width: 26px; min-height: 26px; opacity: 0; }
+.notes-folder:is(:hover, :focus-within) .icon-btn { opacity: 1; }
+.note-row { display: block; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: left; }
+.note-row:hover { background: var(--sunken); }
+.note-row[aria-current] { background: var(--signal-wash); }
+.note-row strong { display: block; font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.note-row span { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--ink-muted); }
+.note-row time { font: 10.5px var(--font-mono); color: var(--ink-faint); }
+.notes-hint { padding: 22px 10px; text-align: center; font-size: 12.5px; color: var(--ink-faint); }
+.notes-bar { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+.notes-bar[hidden], .notes-back { display: none; }
+#note-status { flex: 1; min-width: 0; font-size: 12px; color: var(--ink-faint); }
+#note-status.problem { color: var(--danger); }
+#folder-select { width: auto; max-width: 160px; padding: 5px 8px; font-size: 12px; }
+.notes-look { position: relative; }
+.notes-look summary { list-style: none; cursor: pointer; }
+.notes-look summary::-webkit-details-marker { display: none; }
+.notes-look > div { position: absolute; z-index: 5; right: 0; top: calc(100% + 6px); width: 240px; display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line-firm); border-radius: 11px; background: var(--raised); box-shadow: 0 18px 50px -20px rgba(0,0,0,.5); }
+#note-body { flex: 1; min-height: 0; overflow-y: auto; }
+.notes-column { margin-inline: auto; padding: 26px 30px 60px; max-width: 780px; }
+[data-width="focused"] .notes-column { max-width: 640px; }
+[data-width="wide"] .notes-column { max-width: none; }
+.notes-column[hidden] { display: none; }
+#reader-title, #edit-title { font-family: var(--font-display); font-size: 25px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+#reader-meta { margin: 6px 0 18px; font-size: 12px; color: var(--ink-faint); }
+#reader-content, #edit-content { font-size: 15px; line-height: 1.75; }
+#reader-content { overflow-wrap: anywhere; }
+#reader-content table { display: block; overflow-x: auto; max-width: 100%; }
+[data-face="serif"] :is(#reader-content, #edit-content) { font-family: Charter, "Source Serif 4", Georgia, serif; }
+[data-face="mono"] :is(#reader-content, #edit-content) { font-family: var(--font-mono); font-size: 13.5px; }
+#note-edit { display: flex; flex-direction: column; min-height: 100%; }
+#note-edit[hidden] { display: none; }
+#edit-title, #edit-content { width: 100%; background: none; border: 0; outline: 0; color: var(--ink); }
+#edit-content { flex: 1; min-height: 45vh; margin-top: 14px; resize: none; field-sizing: content; }
+
+@media (max-width: 1023px) {
+  .notes { display: flex; }
+  .notes > * { flex: 1; }
+  .notes:not(.reading) .notes-page, .notes.reading .notes-list { display: none; }
+  #note-status:empty { display: none; }
+  #folder-select { flex: 1; min-width: 0; max-width: none; }
+  .notes-back { display: inline-flex; }
+  .notes-bar { flex-wrap: wrap; padding: 8px 10px; }
+  .notes-column { padding: 18px 16px 40px; }
+  .notes-folder .icon-btn { opacity: 1; }
+  .note-row { padding-block: 11px; }
+  #reader-title, #edit-title { font-size: 21px !important; }
+}

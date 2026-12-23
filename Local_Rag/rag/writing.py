@@ -21,9 +21,11 @@ Cross-file links:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import mimetypes
 import re
+import shutil
 import sqlite3
 import time
 import uuid
@@ -33,6 +35,10 @@ from typing import Optional
 from config import DB_PATH, MANUSCRIPTS_DB_PATH, MANUSCRIPTS_DIR
 
 MAX_FILE_BYTES = 2 * 1024 * 1024  # 2 MB per markdown file
+VERSION_SECONDS = 600             # ordinary edits are kept once per ten minutes
+MAX_VERSIONS = 80                 # per section
+TRASH_DAYS = 30
+_PROJECT_TABLES = ("writing_projects", "writing_files", "writing_assets", "writing_versions")
 MAX_ASSET_BYTES = 15 * 1024 * 1024  # 15 MB per figure/image asset
 ASSET_MIME_TYPES = {
     "image/png": ".png",
@@ -69,6 +75,10 @@ SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\-]{0,79}$")
 
 class WritingError(ValueError):
     """User-facing error (bad slug, not found, size limit…)."""
+
+
+class WritingConflict(WritingError):
+    """The section was saved elsewhere after this edit began."""
 
 
 # ── DB ────────────────────────────────────────────────────────────────────────
@@ -111,6 +121,28 @@ CREATE TABLE IF NOT EXISTS writing_assets (
     UNIQUE(project_id, stored_name)
 );
 CREATE INDEX IF NOT EXISTS idx_writing_assets_project ON writing_assets(project_id, created_at);
+
+-- Earlier text of each section, kept without being asked. A deleted section
+-- leaves its last text here too.
+CREATE TABLE IF NOT EXISTS writing_versions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id  TEXT NOT NULL REFERENCES writing_projects(id) ON DELETE CASCADE,
+    slug        TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    content     TEXT NOT NULL,
+    words       INTEGER NOT NULL,
+    reason      TEXT NOT NULL,
+    created_at  REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_writing_versions ON writing_versions(project_id, slug, id);
+
+-- Deleted manuscripts: every row of theirs as JSON, the files in .trash.
+CREATE TABLE IF NOT EXISTS writing_trash (
+    id          TEXT PRIMARY KEY,
+    title       TEXT NOT NULL,
+    data_json   TEXT NOT NULL,
+    deleted_at  REAL NOT NULL
+);
 """
 
 
@@ -304,13 +336,145 @@ def update_project(
 
 
 def delete_project(conn: sqlite3.Connection, project_id: str) -> None:
+    """Move a manuscript to the trash, where it stays for TRASH_DAYS."""
+    purge_trash(conn)
     r = _require_project(conn, project_id)
+    data = {table: [dict(row) for row in conn.execute(
+        f"SELECT * FROM {table} WHERE {'id' if table == 'writing_projects' else 'project_id'}=?", (project_id,))]
+        for table in _PROJECT_TABLES}
+    conn.execute("INSERT OR REPLACE INTO writing_trash VALUES (?,?,?,?)",
+                 (project_id, r["title"], json.dumps(data, ensure_ascii=False), time.time()))
     conn.execute("DELETE FROM writing_projects WHERE id=?", (project_id,))
+    folder, trash = _project_dir(r["slug"]), _trash_dir(project_id)
+    if folder.exists():
+        trash.parent.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(trash, ignore_errors=True)
+        folder.rename(trash)
     conn.commit()
-    d = _project_dir(r["slug"])
-    if d.exists():
-        import shutil
-        shutil.rmtree(d, ignore_errors=True)
+
+
+def list_trash(conn: sqlite3.Connection) -> list[dict]:
+    purge_trash(conn)
+    return [{"id": r["id"], "title": r["title"], "deleted_at": r["deleted_at"], "days_left": max(
+        0, round(TRASH_DAYS - (time.time() - r["deleted_at"]) / 86400))} for r in conn.execute(
+        "SELECT id, title, deleted_at FROM writing_trash ORDER BY deleted_at DESC")]
+
+
+def restore_project(conn: sqlite3.Connection, project_id: str) -> dict:
+    row = conn.execute("SELECT data_json FROM writing_trash WHERE id=?", (project_id,)).fetchone()
+    if row is None:
+        raise WritingError("project not found in the trash")
+    data = json.loads(row["data_json"])
+    project = data["writing_projects"][0]
+    # A manuscript created since may have taken the folder name.
+    taken = {r[0] for r in conn.execute("SELECT slug FROM writing_projects")}
+    project["slug"] = _slugify(project["slug"], taken)
+    folder, trash = _project_dir(project["slug"]), _trash_dir(project_id)
+    if folder.exists():
+        raise WritingError("a folder with this manuscript's name is in the way")
+    for table in _PROJECT_TABLES:
+        for record in data.get(table, []):
+            conn.execute(f"INSERT INTO {table} ({','.join(record)}) VALUES ({','.join('?' * len(record))})",
+                         list(record.values()))
+    conn.execute("DELETE FROM writing_trash WHERE id=?", (project_id,))
+    if trash.exists():
+        trash.rename(folder)
+    conn.commit()
+    return get_project(conn, project_id)
+
+
+def purge_trash(conn: sqlite3.Connection) -> None:
+    for row in conn.execute("SELECT id FROM writing_trash WHERE deleted_at < ?",
+                            (time.time() - TRASH_DAYS * 86400,)).fetchall():
+        shutil.rmtree(_trash_dir(row["id"]), ignore_errors=True)
+        conn.execute("DELETE FROM writing_trash WHERE id=?", (row["id"],))
+    conn.commit()
+
+
+def _trash_dir(project_id: str) -> Path:
+    return MANUSCRIPTS_DIR / ".trash" / _validate_slug(project_id)
+
+
+# ── Versions ──────────────────────────────────────────────────────────────────
+
+def _keep_version(conn: sqlite3.Connection, project_id: str, slug: str, title: str,
+                  content: str, reason: str, following: str = "") -> None:
+    """Keep the text that is about to be replaced.
+
+    Autosave runs every few seconds, so ordinary edits are kept once per
+    VERSION_SECONDS. A save that drops a large part of the text is always kept,
+    because that is the save a writer wants back.
+    """
+    if not content.strip():
+        return
+    last = conn.execute("SELECT content, created_at FROM writing_versions WHERE project_id=? AND slug=?"
+                        " ORDER BY id DESC LIMIT 1", (project_id, slug)).fetchone()
+    if last and last["content"] == content and reason != "deleted":
+        return
+    large_cut = len(content) - len(following) > max(200, len(content) * 0.25)
+    if reason == "edit" and not large_cut and last and time.time() - last["created_at"] < VERSION_SECONDS:
+        return
+    conn.execute("INSERT INTO writing_versions (project_id, slug, title, content, words, reason, created_at)"
+                 " VALUES (?,?,?,?,?,?,?)",
+                 (project_id, slug, title, content, word_count(content), reason, time.time()))
+    conn.execute("DELETE FROM writing_versions WHERE project_id=? AND slug=? AND id NOT IN ("
+                 "SELECT id FROM writing_versions WHERE project_id=? AND slug=? ORDER BY id DESC LIMIT ?)",
+                 (project_id, slug, project_id, slug, MAX_VERSIONS))
+
+
+def add_version(conn: sqlite3.Connection, project_id: str, slug: str, content: str) -> None:
+    row, _ = _require_file(conn, project_id, slug)
+    if len(content.encode("utf-8")) > MAX_FILE_BYTES:
+        raise WritingError("content too large (max 2 MB)")
+    _keep_version(conn, project_id, slug, row["title"], content, "conflict")
+    conn.commit()
+
+
+def list_versions(conn: sqlite3.Connection, project_id: str, slug: str) -> list[dict]:
+    _require_project(conn, project_id)
+    return [dict(r) for r in conn.execute(
+        "SELECT id, title, words, reason, created_at FROM writing_versions WHERE project_id=? AND slug=?"
+        " ORDER BY id DESC", (project_id, slug))]
+
+
+def get_version(conn: sqlite3.Connection, project_id: str, version_id: int) -> dict:
+    row = conn.execute("SELECT * FROM writing_versions WHERE project_id=? AND id=?",
+                       (project_id, version_id)).fetchone()
+    if row is None:
+        raise WritingError("version not found")
+    return dict(row)
+
+
+def restore_version(conn: sqlite3.Connection, project_id: str, version_id: int) -> dict:
+    """Put a version's text back, in a new section where its own was deleted."""
+    version = get_version(conn, project_id, version_id)
+    if version["slug"] in _list_file_slugs(conn, project_id):
+        return update_file(conn, project_id, version["slug"], content=version["content"], reason="restore")
+    return create_file(conn, project_id, version["title"], slug=version["slug"], content=version["content"])
+
+
+def deleted_sections(conn: sqlite3.Connection, project_id: str) -> list[dict]:
+    _require_project(conn, project_id)
+    return [dict(r) for r in conn.execute(
+        "SELECT id, slug, title, words, created_at FROM writing_versions v WHERE project_id=? AND id=("
+        "SELECT MAX(id) FROM writing_versions WHERE project_id=v.project_id AND slug=v.slug)"
+        " AND slug NOT IN (SELECT slug FROM writing_files WHERE project_id=v.project_id) ORDER BY id DESC",
+        (project_id,))]
+
+
+def _revision(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _write_text(path: Path, text: str) -> None:
+    """Replace a file in one step, so that a crash cannot leave half of a section."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    draft = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}")
+    try:
+        draft.write_text(text, encoding="utf-8")
+        draft.replace(path)
+    finally:
+        draft.unlink(missing_ok=True)
 
 
 # ── Files ─────────────────────────────────────────────────────────────────────
@@ -353,7 +517,7 @@ def create_file(
     )
     d = _project_dir(p["slug"])
     d.mkdir(parents=True, exist_ok=True)
-    _file_path(p["slug"], slug).write_text(content or "", encoding="utf-8")
+    _write_text(_file_path(p["slug"], slug), content or "")
     conn.execute("UPDATE writing_projects SET updated_at=? WHERE id=?", (now, project_id))
     conn.commit()
     return get_file(conn, project_id, slug)
@@ -376,6 +540,7 @@ def get_file(conn: sqlite3.Connection, project_id: str, slug: str) -> dict:
     content = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
     d = dict(row)
     d["content"] = content
+    d["revision"] = _revision(content)
     d["word_count"] = word_count(content)
     d["project_slug"] = p["slug"]
     d["page_style"] = d.get("page_style") if d.get("page_style") in PAGE_STYLES else "manuscript"
@@ -414,6 +579,8 @@ def update_file(
     content: Optional[str] = None,
     page_style: Optional[str] = None,
     layout: Optional[dict] = None,
+    reason: str = "edit",
+    base_revision: Optional[str] = None,
 ) -> dict:
     row, path = _require_file(conn, project_id, slug)
     if content is not None and len(content.encode("utf-8")) > MAX_FILE_BYTES:
@@ -426,7 +593,12 @@ def update_file(
             (title, now, project_id, slug),
         )
     if content is not None:
-        path.write_text(content, encoding="utf-8")
+        before = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+        if before != content:
+            if base_revision and base_revision != _revision(before):
+                raise WritingConflict("this section was changed on another device")
+            _keep_version(conn, project_id, slug, row["title"], before, reason, content)
+            _write_text(path, content)
     if page_style is not None:
         if page_style not in PAGE_STYLES:
             raise WritingError(f"unknown page style: {page_style}")
@@ -446,6 +618,9 @@ def update_file(
 
 def delete_file(conn: sqlite3.Connection, project_id: str, slug: str) -> None:
     row, path = _require_file(conn, project_id, slug)
+    if path.exists():
+        _keep_version(conn, project_id, slug, row["title"],
+                      path.read_text(encoding="utf-8", errors="replace"), "deleted")
     conn.execute("DELETE FROM writing_files WHERE project_id=? AND slug=?", (project_id, slug))
     conn.execute("UPDATE writing_projects SET updated_at=? WHERE id=?", (time.time(), project_id))
     conn.commit()
@@ -733,7 +908,18 @@ def render_bibtex(citations: list[dict]) -> str:
     return "\n".join(lines)
 
 
+_CITE_GROUP_RE = re.compile(r"\[\s*(@[A-Za-z0-9_\-]+(?:\s*[;,]\s*@[A-Za-z0-9_\-]+)*)\s*\](?!\()")
+
+
 def _replace_citations(text: str, numbered: dict[str, int]) -> str:
+    """@key becomes [1]; a group in brackets, [@a; @b], becomes [1, 2]."""
+    def group(m: re.Match) -> str:
+        keys = CITE_TOKEN_RE.findall(m.group(1))
+        if any(key not in numbered for key in keys):
+            return m.group(0)
+        return "[" + ", ".join(str(n) for n in sorted({numbered[key] for key in keys})) + "]"
+    text = _CITE_GROUP_RE.sub(group, text or "")
+
     def sub(m: re.Match) -> str:
         n = numbered.get(m.group(1))
         return f"[{n}]" if n else m.group(0)
@@ -748,6 +934,24 @@ def _flatten_filelinks(text: str, titles_by_slug: dict[str, str]) -> str:
     text = WIKILINK_RE.sub(wik, text or "")
     text = MD_FILELINK_RE.sub(r"\1", text)
     return text
+
+
+def reference_text(c: dict) -> str:
+    """One numbered reference with whichever bibliographic details are known."""
+    def end(value) -> str:
+        value = str(value).strip()
+        return value if value.endswith((".", "?", "!")) else value + "."
+
+    parts = [end(c["authors"])] if c.get("authors") else []
+    parts.append(end(c.get("title") or c["paper_id"]))
+    volume = str(c.get("volume") or "") + (f"({c['issue']})" if c.get("issue") else "")
+    source = ", ".join(str(x) for x in (
+        f"*{c['journal']}*" if c.get("journal") else "", c.get("year") or "", volume, c.get("pages") or "") if x)
+    if source:
+        parts.append(end(source))
+    if c.get("doi"):
+        parts.append(f"DOI: {c['doi']}.")
+    return f"[{c['n']}] " + " ".join(parts)
 
 
 def render_export_md(conn: sqlite3.Connection, project_id: str) -> str:
@@ -786,10 +990,8 @@ def render_export_md(conn: sqlite3.Connection, project_id: str) -> str:
         parts.append("## References")
         parts.append("")
         for c in citations:
-            authors = f"{c['authors']}. " if c.get("authors") else ""
-            year = f" {c['year']}." if c.get("year") else ""
-            doi = f" DOI: {c['doi']}." if c.get("doi") else ""
-            parts.append(f"[{c['n']}] {authors}{c.get('title') or c['paper_id']}.{year}{doi}")
+            # One paragraph each; a single line break would run them together.
+            parts += [reference_text(c), ""]
     return "\n".join(parts).rstrip() + "\n"
 
 

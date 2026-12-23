@@ -2,7 +2,7 @@
 {% block title %}{{ 'Edit equipment' if editing else 'Add equipment' }}{% endblock %}
 {% block heading %}{{ 'Edit equipment' if editing else 'Add equipment' }}{% endblock %}
 {% block subtitle %}Keep identification, important dates, and supplier details together{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/equipment.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('equipment.css') }}">{% endblock %}
 {% block header_actions %}<a class="toolbar-btn" href="/equipment{% if editing %}/{{ equipment.id }}{% endif %}">Cancel</a>{% endblock %}
 {% macro field(name,label,type='text',required=false) %}<label><span>{{ label }}{% if required %} *{% endif %}</span><input type="{{ type }}" name="{{ name }}" value="{{ equipment.get(name) or '' }}" {% if required %}required{% endif %} {% if type!='date' %}maxlength="300"{% endif %}></label>{% endmacro %}
 {% block content %}

@@ -13,7 +13,6 @@ a.home-focus-title:hover { color:var(--signal-ink); }
 .home-focus-foot { display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; padding-top:20px; }
 .home-jump { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px; }
 .home-jump .eyebrow { margin:0 4px; }
-.home-search { margin-left:auto; }
 .home-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); font-size:11.5px; color:var(--ink-muted); }
 .home-heading h2 { font:400 16px var(--font-display); color:var(--ink); }
 .home-heading a:hover { color:var(--signal); }
@@ -42,10 +41,23 @@ a.home-focus-title:hover { color:var(--signal-ink); }
 @media(max-width:639px) {
   .home-stats { gap:12px; }
   .home-stats .tile { padding:14px; }
-  .home-search { margin-left:0; }
   .home-submission { flex-wrap:wrap; gap:8px 12px; }
   .home-submission .home-grow { flex-basis:100%; }
   .home-submission .home-days { width:auto; margin-left:auto; }
   .home-days small { display:inline; margin-left:4px; }
 }
 @media(prefers-reduced-motion:reduce) { .home .tile-hover { transition:none; } .home .tile-hover:hover { transform:none; } }
+.agenda { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:4px 24px; padding:12px 20px 16px; }
+.agenda h3 { display:flex; gap:8px; align-items:baseline; margin-bottom:4px; font-size:12px; font-weight:600; color:var(--ink-muted); }
+.agenda h3.late { color:var(--danger); }
+.agenda-item { display:flex; align-items:flex-start; gap:9px; padding:6px 0; font-size:13.5px; line-height:1.45; }
+.agenda-item > button { flex:none; width:18px; height:18px; margin-top:1px; border:1.5px solid var(--ink-faint); border-radius:5px; }
+.agenda-item > button:hover { border-color:var(--live); }
+.agenda-item.done > button { border-color:var(--live); background:var(--live); }
+.agenda-item.done a { color:var(--ink-faint); text-decoration:line-through; }
+.agenda-item > i { flex:none; width:8px; height:8px; margin:6px 5px 0; border-radius:50%; background:var(--data); }
+.agenda-item.equipment > i { background:var(--warn); border-radius:2px; }
+.agenda-item a { min-width:0; overflow-wrap:anywhere; }
+.agenda-item a:hover { color:var(--signal-ink); }
+.agenda-item small { display:block; font-size:11.5px; color:var(--ink-muted); }
+@media (pointer:coarse) { .agenda-item { padding:9px 0; } .agenda-item > button { width:24px; height:24px; } }

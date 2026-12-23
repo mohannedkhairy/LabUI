@@ -1,261 +1,124 @@
 {% extends "base.html" %}
-{% block title %}Paper Search{% endblock %}
-{% block heading %}Research Lab — Paper Search{% endblock %}
-{% block header_actions %}
-  <a href="/research/upload" class="bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-4 py-2 rounded-xl flex items-center gap-2">
-    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-    Upload papers
-  </a>
+{% block title %}Paper search{% endblock %}
+{% block heading %}Paper search{% endblock %}
+{% block subtitle %}Find passages in your own papers by meaning, keyword or author{% endblock %}
+{% block header_actions %}<a href="/research/upload" class="toolbar-btn">{{ module_icon('Add', 14) }}Add papers</a>{% endblock %}
+{% block head %}
+<style>
+  .search-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .search-bar input { flex: 1 1 260px; min-width: 0; font-size: 14px; padding: 10px 13px; }
+  .search-bar select { width: auto; font-size: 13px; }
+  .search-bar .btn-signal { padding-inline: 18px; }
+  .search-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 18px; font-size: 12.5px; color: var(--ink-muted); }
+  .search-options select { width: auto; max-width: 260px; padding: 5px 8px; font-size: 12.5px; }
+  .result { display: flex; gap: 12px; margin-bottom: 10px; }
+  .result > b { flex: none; width: 24px; font: 500 12px/1.9 var(--font-mono); color: var(--ink-faint); }
+  .result > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .result h3 { font-size: 14.5px; font-weight: 600; line-height: 1.4; }
+  .result h3 button { text-align: left; }
+  .result h3 button:hover { color: var(--signal-ink); }
+  .result .place { margin-top: 3px; font-size: 12px; color: var(--ink-muted); }
+  .result .passage { margin-top: 8px; font-size: 13px; line-height: 1.65; }
+  .result mark { background: var(--signal-wash); color: inherit; border-radius: 3px; padding: 0 1px; }
+  .result .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 9px; }
+</style>
 {% endblock %}
-
 {% block content %}
-<div class="space-y-5">
-  <!-- Search bar -->
-  <div class="bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-800 rounded-xl shadow-soft dark:shadow-soft-dark p-4">
-    <div class="flex gap-2">
-      <div class="flex-1 flex items-center bg-ink-50 dark:bg-ink-800 rounded-lg px-3 focus-within:ring-2 focus-within:ring-brand-400">
-        <svg class="w-4 h-4 text-ink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-        <input id="q" type="text" placeholder="Search papers by topic, method, or concept…"
-               onkeydown="if(event.key==='Enter') runSearch()"
-               class="flex-1 bg-transparent outline-none px-3 py-2.5 text-sm">
-      </div>
-      <select id="topk" class="bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-lg px-3 py-2 text-sm">
-        <option value="5">5 results</option>
-        <option value="10" selected>10 results</option>
-        <option value="15">15 results</option>
-        <option value="20">20 results</option>
-        <option value="30">30 results</option>
-      </select>
-      <button onclick="runSearch()" class="bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-5 rounded-lg">Search</button>
-    </div>
-    <div class="flex items-center justify-between mt-2 gap-3 flex-wrap">
-      <div class="text-[11px] text-ink-400">Search combines title, keyword, vector and graph matches. The reranker refines their order when available.</div>
-      <div class="flex items-center gap-2">
-        <span class="text-[11px] text-ink-400">Linking to:</span>
-        <select id="ms-select"
-                class="bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded-md px-2 py-1 text-[12px] max-w-[260px] truncate">
-          <option value="">— no manuscript —</option>
-        </select>
-      </div>
-    </div>
+<div class="max-w-4xl">
+  <form class="search-bar" id="searchForm" role="search">
+    <input id="q" type="search" class="field" placeholder="A topic, method or question" aria-label="Search your papers" enterkeyhint="search">
+    <select id="topk" class="field" aria-label="Number of results"><option value="10" selected>10 results</option><option value="20">20 results</option><option value="30">30 results</option></select>
+    <button class="toolbar-btn btn-signal">Search</button>
+  </form>
+  <div class="search-options" id="linkOptions" hidden>
+    <label for="ms-select">Link results to</label>
+    <select id="ms-select" class="field"><option value="">no manuscript</option></select>
+    <select id="link-type" class="field" aria-label="Kind of link" hidden>{% for kind in ['related', 'cites', 'supports', 'contrasts', 'background', 'extends'] %}<option value="{{ kind }}">{{ {'related': 'as related', 'cites': 'as cited', 'supports': 'as support', 'contrasts': 'as contrast', 'background': 'as background', 'extends': 'as extension'}[kind] }}</option>{% endfor %}</select>
   </div>
-
-  {% with trash_label="Paper", trash_url="/api/rag/trash/papers" %}
-    {% include "_trash.html" %}
-  {% endwith %}
-
-  <!-- Results -->
-  <div id="results">
-    <div class="bg-white dark:bg-ink-900 rounded-xl border border-dashed border-ink-200 dark:border-ink-800 p-10 text-center">
-      <svg class="w-10 h-10 mx-auto text-ink-300 dark:text-ink-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-      <div class="text-sm text-ink-500 dark:text-ink-400">Enter a query to search the indexed papers.</div>
-    </div>
-  </div>
+  <div id="results" aria-live="polite"></div>
+  {% with trash_label="Paper", trash_url="/api/rag/trash/papers" %}{% include "_trash.html" %}{% endwith %}
 </div>
 {% endblock %}
-
 {% block scripts %}
+{% include "_markdown.html" %}
+{% include "_paper_sheet.html" %}
 <script>
-const LINK_TYPES = ['cites', 'supports', 'contrasts', 'background', 'extends', 'related'];
+(() => {
+  const { el, api, toast, plural } = labui;
+  const byId = id => document.getElementById(id);
+  const input = byId('q'), results = byId('results');
+  const say = (title, text, ...more) => results.replaceChildren(el('div', { className: 'empty-state' }, el('h3', { textContent: title }), el('p', { textContent: text }), ...more));
 
-async function loadPaperCount() {
-  try {
-    const r = await fetch('/api/rag/status');
-    const s = await r.json();
-    if (s.papers > 0) {
-      document.getElementById('q').placeholder =
-        `Search ${s.papers.toLocaleString()} papers by topic, method, or concept…`;
-    }
-  } catch (e) { /* keep generic placeholder */ }
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-  loadManuscripts();
-  loadPaperCount();
-  const seed = new URLSearchParams(location.search).get('q');
-  if (seed) {
-    document.getElementById('q').value = seed;
-    runSearch();
+  function highlighted(text, words) {
+    const p = el('p', { className: 'passage' });
+    const start = words.length ? Math.max(0, text.search(new RegExp(words.join('|'), 'i')) - 120) : 0;
+    const shown = (start ? '…' : '') + text.slice(start, start + 380) + (text.length > start + 380 ? '…' : '');
+    if (!words.length) { p.textContent = shown; return p; }
+    p.append(...shown.split(new RegExp(`(${words.join('|')})`, 'gi')).map((part, i) => i % 2 ? el('mark', { textContent: part }) : part));
+    return p;
   }
-});
+  function show(result, index, words) {
+    const page = result.page_start ? 'p. ' + result.page_start + (result.page_end && result.page_end !== result.page_start ? '–' + result.page_end : '') : '';
+    const actions = el('div', { className: 'actions' },
+      el('a', { className: 'text-link', href: '/research/paper/' + encodeURIComponent(result.paper_id) + '/view' + (result.page_start ? '?page=' + result.page_start : ''), textContent: 'Read in the PDF' }),
+      el('a', { className: 'text-link', href: '/research/chat?paper_id=' + encodeURIComponent(result.paper_id), textContent: 'Ask about it' }),
+      el('button', { type: 'button', className: 'text-link link-paper', textContent: 'Link to manuscript', hidden: !byId('ms-select').value, onclick: e => link(result.paper_id, e.currentTarget) }));
+    return el('article', { className: 'tile tile-tight result' }, el('b', { textContent: index }), el('div', {},
+      el('h3', {}, el('button', { type: 'button', textContent: result.title || result.paper_id, onclick: () => labuiPaper.open(result.paper_id, { onChange: search, onRemoved: removed }) })),
+      el('p', { className: 'place', textContent: [(result.authors || '').split(/;\s*/).slice(0, 4).join('; '), result.journal, result.year].filter(Boolean).join(' · ') }),
+      el('p', { className: 'place', textContent: [result.section_name, page].filter(Boolean).join(', ') }),
+      highlighted(String(result.text || '').replace(/\s+/g, ' '), words), actions));
+  }
+  function removed() { byId('trash').dispatchEvent(new Event('refresh')); search(); }
 
-async function loadManuscripts() {
-  try {
-    const r = await fetch('/api/manuscripts');
-    const list = await r.json();
-    const sel = document.getElementById('ms-select');
-    list.forEach(m => {
-      const o = document.createElement('option');
-      o.value = m.id; o.textContent = (m.title || m.id).slice(0, 80);
-      sel.appendChild(o);
-    });
-  } catch (e) { /* ok */ }
-}
-
-async function runSearch() {
-  const q = document.getElementById('q').value.trim();
-  if (!q) return;
-  const topk = parseInt(document.getElementById('topk').value, 10);
-  const out = document.getElementById('results');
-  out.innerHTML = '<div class="bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 p-6 flex items-center gap-3 text-sm text-ink-500"><span class="spinner"></span> Searching…</div>';
-
-  let data;
-  try {
-    const r = await fetch('/api/rag/search', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({query: q, top_k: topk})
-    });
-    if (!r.ok) throw new Error(r.statusText);
-    data = await r.json();
-  } catch (e) {
-    out.innerHTML = `<div class="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 rounded-xl p-5 text-sm">Search failed: ${escapeHtml(e.message)}</div>`;
-    return;
+  let version = 0;
+  async function search() {
+    const query = input.value.trim();
+    if (!query) return;
+    const mine = ++version;
+    history.replaceState(null, '', '/research/search?q=' + encodeURIComponent(query));
+    results.replaceChildren(el('p', { className: 'help-text' }, el('span', { className: 'spinner' }), ' Searching…'));
+    let data;
+    try { data = await api('/api/rag/search', { query, top_k: Number(byId('topk').value) }); }
+    catch (error) { if (mine === version) say('Search did not work', error.message); return; }
+    if (mine !== version) return;
+    if (!data.results?.length) { say('No matching passages', 'Try fewer or different words. Search covers only the papers in your library.'); return; }
+    const words = [...new Set(query.split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3))].map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    results.replaceChildren(...(data.rerank_warning ? [el('p', { className: 'help-text', role: 'status', textContent: data.rerank_warning })] : []),
+      el('p', { className: 'help-text', style: 'margin-bottom:10px', textContent: `${plural(data.results.length, 'passage')} from ${plural(new Set(data.results.map(r => r.paper_id)).size, 'paper')}, best match first` }),
+      ...data.results.map((r, i) => show(r, i + 1, words)));
   }
 
-  if (!data.results?.length) {
-    out.innerHTML = '<div class="bg-white dark:bg-ink-900 rounded-xl border border-ink-200 dark:border-ink-800 p-6 text-center text-sm text-ink-500">No matches found.</div>';
-    return;
-  }
-
-  out.innerHTML = `
-    ${data.rerank_warning ? `<div role="status" class="mb-3 text-sm text-amber-700 dark:text-amber-300">${escapeHtml(data.rerank_warning)}</div>` : ''}
-    <div class="text-xs text-ink-500 dark:text-ink-400 mb-3">${data.total} ranked passages</div>
-    <div class="space-y-3">
-      ${data.results.map((r, i) => renderResult(r, i + 1)).join('')}
-    </div>`;
-}
-
-function renderResult(r, idx) {
-  const snippet = (r.text || '').slice(0, 360);
-  const safeId = String(r.paper_id).replace(/[^a-zA-Z0-9_-]/g, '_');
-  return `
-    <article class="bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-800 rounded-xl shadow-soft dark:shadow-soft-dark p-4 hover:border-brand-300 dark:hover:border-brand-700 transition">
-      <div class="flex items-start gap-3">
-        <span class="text-[11px] font-mono bg-ink-100 dark:bg-ink-800 text-ink-500 dark:text-ink-300 px-2 py-1 rounded">${idx}</span>
-        <div class="flex-1 min-w-0">
-          <h3 class="font-semibold text-sm leading-snug text-ink-800 dark:text-ink-100">${escapeHtml(r.title || r.paper_id)}</h3>
-          <div class="text-[11px] text-ink-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span class="font-mono">@${escapeHtml(r.citation_key || r.paper_id)}</span>
-            <span>·</span>
-            <span>${escapeHtml(r.section_name || '')}</span>
-            <span>·</span>
-            <span>p. ${r.page_start || '?'}${r.page_end && r.page_end !== r.page_start ? '–' + r.page_end : ''}</span>
-            ${r.authors ? `<span>·</span><span class="truncate max-w-[40ch]">${escapeHtml(r.authors)}</span>` : ''}
-            ${r.year ? `<span>·</span><span>${escapeHtml(r.year)}</span>` : ''}
-            ${r.journal ? `<span>·</span><span class="truncate max-w-[34ch]">${escapeHtml(r.journal)}</span>` : ''}
-            ${r.doi ? `<span>·</span><a href="https://doi.org/${encodeURIComponent(r.doi)}" target="_blank" class="truncate max-w-[30ch]" onclick="event.stopPropagation()">doi:${escapeHtml(r.doi)}</a>` : ''}
-          </div>
-          <p class="text-xs text-ink-600 dark:text-ink-300 mt-2 leading-relaxed">${escapeHtml(snippet)}${(r.text || '').length > 360 ? '…' : ''}</p>
-          <div class="flex flex-wrap items-center gap-2 mt-2.5">
-            <button onclick="openPaper('${escapeJs(r.paper_id)}')"
-                    class="text-[11px] bg-ink-100 dark:bg-ink-800 hover:bg-brand-100 dark:hover:bg-brand-950 text-ink-700 dark:text-ink-200 px-2.5 py-1 rounded-md">View paper</button>
-            <a href="/research/paper/${encodeURIComponent(r.paper_id)}/view" target="_blank"
-               class="text-[11px] bg-ink-100 dark:bg-ink-800 hover:bg-brand-100 dark:hover:bg-brand-950 text-ink-700 dark:text-ink-200 px-2.5 py-1 rounded-md">Read & clip ↗</a>
-            <button onclick="deletePaper('${escapeJs(r.paper_id)}')"
-                    class="text-[11px] bg-ink-100 dark:bg-ink-800 hover:bg-rose-100 dark:hover:bg-rose-950 hover:text-rose-700 text-ink-700 dark:text-ink-200 px-2.5 py-1 rounded-md">Delete</button>
-            <div class="flex items-center gap-1 ml-auto">
-              <select id="lt-${safeId}" class="text-[11px] bg-ink-50 dark:bg-ink-800 border border-ink-200 dark:border-ink-700 rounded px-1.5 py-1">
-                ${LINK_TYPES.map(t => `<option value="${t}"${t === 'related' ? ' selected' : ''}>${t}</option>`).join('')}
-              </select>
-              <button onclick="linkResult('${escapeJs(r.paper_id)}')"
-                      class="text-[11px] bg-brand-600 hover:bg-brand-700 text-white px-2.5 py-1 rounded-md disabled:opacity-40">+ Link</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </article>`;
-}
-
-async function deletePaper(paperId) {
-  if (!confirm(`Move "${paperId}" to Paper trash? You can restore the paper, its saved clips, index and library files here.`)) return;
-  try {
-    const r = await fetch('/api/rag/trash/papers/' + encodeURIComponent(paperId), { method: 'POST' });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
-    toast(`Moved ${paperId.slice(0, 28)} to Paper trash`);
-    document.getElementById('trash').dispatchEvent(new Event('refresh'));
-    runSearch();   // refresh the result list
-  } catch (e) { alert('Delete failed: ' + e.message); }
-}
-
-async function linkResult(paperId) {
-  const msId = document.getElementById('ms-select').value;
-  if (!msId) { alert('Pick a manuscript in the "Linking to" dropdown first.'); return; }
-  const safeId = paperId.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const linkType = document.getElementById('lt-' + safeId).value;
-  const fd = new FormData();
-  fd.set('ms_id', msId); fd.set('paper_id', paperId);
-  fd.set('link_type', linkType); fd.set('note', 'From search');
-  try {
-    const r = await fetch('/api/rag/links', {method: 'POST', body: fd});
-    const d = await r.json();
-    if (d.success) toast('Linked: ' + paperId.slice(0, 28));
-    else alert(d.error || 'Link failed');
-  } catch (e) { alert('Link failed: ' + e.message); }
-}
-
-function toast(msg) {
-  const t = document.createElement('div');
-  t.className = 'fixed bottom-4 right-4 bg-ink-800 dark:bg-ink-100 text-white dark:text-ink-900 px-4 py-2 rounded-lg text-sm shadow-lg z-50';
-  t.textContent = msg;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2500);
-}
-
-function _paperShell(d, paperId, summaryHtml) {
-  return `<html><head><title>${escapeHtml(d.title || paperId)}</title>
-    <style>body{font-family:Inter,sans-serif;max-width:780px;margin:30px auto;padding:0 20px;color:#171512;line-height:1.6}h1{font-size:20px}h2{font-size:15px;margin-top:22px}.meta{color:#9a9184;font-size:13px}.toc{margin:14px 0;padding:14px;background:#f4efe6;border-radius:8px;font-size:13px}.summary{font-size:15px}.muted{color:#9a9184;font-style:italic}a{color:#de4b2c}</style></head><body>
-    <h1>${escapeHtml(d.title || paperId)}</h1>
-    <div class="meta">${escapeHtml(d.authors || '')} ${d.year ? '· ' + d.year : ''}</div>
-    ${d.pdf_available ? `<p><a href="/research/paper/${encodeURIComponent(paperId)}/view" target="_blank">Read & clip ↗</a></p>` : ''}
-    <h2>Summary</h2>
-    <div class="summary">${summaryHtml}</div>
-    <div class="toc"><strong>Sections:</strong><br/>${(d.sections || []).map(s => `${escapeHtml(s.name)} (p. ${s.page_start}${s.page_end !== s.page_start ? '–' + s.page_end : ''})`).join('<br/>')}</div>
-    </body></html>`;
-}
-
-function _summaryToHtml(text) {
-  // Light prose rendering: paragraphs split on blank lines, HTML-escaped.
-  return text.trim().split(/\n\s*\n/).map(p =>
-    `<p>${escapeHtml(p.trim()).replace(/\n/g, ' ')}</p>`).join('');
-}
-
-function openPaper(paperId) {
-  // Open the window synchronously (inside the click) so popup blockers allow it,
-  // then fill it once data — and if needed a freshly generated summary — arrives.
-  const w = window.open('', '_blank');
-  if (w) w.document.write('<p style="font-family:Inter,sans-serif;color:var(--ink-faint);margin:40px">Loading…</p>');
-  (async () => {
+  async function link(paperId, button) {
+    const form = new FormData();
+    form.set('ms_id', byId('ms-select').value); form.set('paper_id', paperId);
+    form.set('link_type', byId('link-type').value); form.set('note', 'From search');
+    button.disabled = true;
     try {
-      const d = await (await fetch('/api/rag/paper?id=' + encodeURIComponent(paperId))).json();
-      let summaryHtml;
-      if (d.summary) {
-        summaryHtml = _summaryToHtml(d.summary);
-      } else {
-        if (w) w.document.body.innerHTML =
-          '<p style="font-family:Inter,sans-serif;color:var(--ink-faint);margin:40px">Generating summary with the AI model — this can take a moment…</p>';
-        try {
-          const sr = await fetch('/api/rag/paper/summarize?id=' + encodeURIComponent(paperId), { method: 'POST' });
-          if (sr.ok) {
-            const result = await sr.json();
-            d.title = result.title || d.title;
-            summaryHtml = _summaryToHtml(result.summary || '');
-          }
-          else summaryHtml = '<p class="muted">No summary could be generated for this paper (text may be too sparse or garbled, or no model is installed).</p>';
-        } catch (e) {
-          summaryHtml = '<p class="muted">Summary generation failed: ' + escapeHtml(e.message) + '</p>';
-        }
-      }
-      const html = _paperShell(d, paperId, summaryHtml);
-      if (w) { w.document.open(); w.document.write(html); w.document.close(); }
-    } catch (e) {
-      if (w) w.document.body.innerHTML = '<p style="font-family:Inter,sans-serif;margin:40px">Failed: ' + escapeHtml(e.message) + '</p>';
-      else alert('Failed: ' + e.message);
-    }
-  })();
-}
+      const data = await (await fetch('/api/rag/links', { method: 'POST', body: form })).json();
+      if (!data.success) throw new Error(data.error || 'The link was not saved.');
+      button.textContent = 'Linked';
+    } catch (error) { button.disabled = false; toast(error.message, { kind: 'error' }); }
+  }
 
-function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function escapeJs(s)   { return String(s).replace(/'/g, "\\'"); }
+  byId('searchForm').onsubmit = e => { e.preventDefault(); search(); };
+  byId('topk').onchange = search;
+  byId('ms-select').onchange = e => {
+    byId('link-type').hidden = !e.target.value;
+    document.querySelectorAll('.link-paper').forEach(b => { b.hidden = !e.target.value; b.disabled = false; b.textContent = 'Link to manuscript'; });
+  };
+  api('/api/manuscripts').then(list => {
+    byId('linkOptions').hidden = !list.length;
+    byId('ms-select').append(...list.map(m => el('option', { value: m.id, textContent: (m.title || m.id).slice(0, 80) })));
+  }).catch(() => {});
+
+  const seed = new URLSearchParams(location.search).get('q');
+  if (seed) { input.value = seed; search(); }
+  else api('/api/rag/status').then(status => {
+    if (input.value) return;
+    if (status.papers) say(`Search ${plural(status.papers, 'paper')}`, 'Ask in your own words, such as “effect of salinity on bubble lifetime”. Results open at the matching page.');
+    else say('Your library is empty', 'Add PDFs first. They can be searched after they are indexed.', el('a', { className: 'toolbar-btn btn-signal', href: '/research/upload', textContent: 'Add papers' }));
+  }).catch(() => {});
+})();
 </script>
 {% endblock %}

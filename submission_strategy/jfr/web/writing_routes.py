@@ -11,15 +11,17 @@ Thin FastAPI layer over the `writing` library (Local_Rag/rag/writing.py):
 """
 from __future__ import annotations
 
+import base64
 import os
+import re
 import sys
 import json
 import html
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel
 
 # ── Make Local_Rag/rag importable (same pattern as rag_routes.py) ────────────
@@ -76,6 +78,8 @@ def _handle(fn):
     """Run a writing-lib call, mapping WritingError → 400/404."""
     try:
         return fn()
+    except wr.WritingConflict as e:
+        raise HTTPException(409, str(e))
     except WritingError as e:
         msg = str(e)
         raise HTTPException(404 if "not found" in msg else 400, msg)
@@ -113,6 +117,12 @@ class FileUpdate(BaseModel):
     content: Optional[str] = None
     page_style: Optional[str] = None
     layout: Optional[dict] = None
+    reason: Optional[Literal["edit", "ai", "conflict"]] = None
+    base_revision: Optional[str] = None     # revision of the text that this edit began from
+
+
+class VersionCreate(BaseModel):
+    content: str
 
 
 class OrderUpdate(BaseModel):
@@ -161,7 +171,19 @@ def projects_update(project_id: str, body: ProjectUpdate):
 def projects_delete(project_id: str):
     conn = _conn()
     _handle(lambda: wr.delete_project(conn, project_id))
-    return {"ok": True}
+    return {"ok": True, "days": wr.TRASH_DAYS}
+
+
+@router.get("/projects-trash")
+def projects_trash():
+    conn = _conn()
+    return {"projects": _handle(lambda: wr.list_trash(conn))}
+
+
+@router.post("/projects-trash/{project_id}/restore")
+def projects_restore(project_id: str):
+    conn = _conn()
+    return _handle(lambda: wr.restore_project(conn, project_id))
 
 
 # ── Files ─────────────────────────────────────────────────────────────────────
@@ -195,7 +217,8 @@ def files_update(project_id: str, slug: str, body: FileUpdate):
     conn = _conn()
     return _handle(lambda: wr.update_file(
         conn, project_id, slug, title=body.title, content=body.content,
-        page_style=body.page_style, layout=body.layout,
+        page_style=body.page_style, layout=body.layout, reason=body.reason or "edit",
+        base_revision=body.base_revision,
     ))
 
 
@@ -204,6 +227,35 @@ def files_delete(project_id: str, slug: str):
     conn = _conn()
     _handle(lambda: wr.delete_file(conn, project_id, slug))
     return {"ok": True}
+
+
+# ── Earlier versions ──────────────────────────────────────────────────────────
+
+@router.get("/projects/{project_id}/files/{slug}/versions")
+def versions_list(project_id: str, slug: str):
+    conn = _conn()
+    return _handle(lambda: {"versions": wr.list_versions(conn, project_id, slug),
+                            "deleted": wr.deleted_sections(conn, project_id)})
+
+
+@router.post("/projects/{project_id}/files/{slug}/versions", status_code=201)
+def versions_create(project_id: str, slug: str, body: VersionCreate):
+    """Keep a text that lost a conflict with another device."""
+    conn = _conn()
+    _handle(lambda: wr.add_version(conn, project_id, slug, body.content))
+    return {"ok": True}
+
+
+@router.get("/projects/{project_id}/versions/{version_id}")
+def versions_get(project_id: str, version_id: int):
+    conn = _conn()
+    return _handle(lambda: wr.get_version(conn, project_id, version_id))
+
+
+@router.post("/projects/{project_id}/versions/{version_id}/restore")
+def versions_restore(project_id: str, version_id: int):
+    conn = _conn()
+    return _handle(lambda: wr.restore_version(conn, project_id, version_id))
 
 
 # ── Project assets / figures ────────────────────────────────────────────────
@@ -405,8 +457,18 @@ def project_audit(project_id: str):
     return _handle(run)
 
 
+def _library(name):
+    """A browser library to place inside a downloaded page, so the file works on its own."""
+    folder = Path(__file__).parent / "static" / "vendor"
+    text = (folder / name).read_text(encoding="utf-8")
+    if name.endswith(".css"):
+        return re.sub(r"url\((fonts/[\w\-.]+)\)", lambda m: "url(data:font/woff2;base64," + base64.b64encode(
+            (folder / name).parent.joinpath(m.group(1)).read_bytes()).decode() + ")", text)
+    return text.replace("</script", "<\\/script")
+
+
 @router.get("/projects/{project_id}/export")
-def projects_export(project_id: str, format: str = Query("md")):
+def projects_export(project_id: str, format: str = Query("md"), line_numbers: bool = Query(False)):
     conn = _conn()
     if format == "bibtex":
         text = _handle(lambda: wr.render_bibtex(wr.project_citations(conn, project_id)))
@@ -414,6 +476,22 @@ def projects_export(project_id: str, format: str = Query("md")):
     elif format == "md":
         text = _handle(lambda: wr.render_export_md(conn, project_id))
         name = f"{project_id}.md"
+    elif format == "docx":
+        from manuscript_docx import render
+        project = _handle(lambda: wr.get_project(conn, project_id))
+
+        def figure(src):
+            match = re.fullmatch(rf"/api/rag/projects/{re.escape(project_id)}/assets/([\w\-]+)", src)
+            try:
+                return wr.get_asset(conn, project_id, match.group(1))[1] if match else None
+            except wr.WritingError:
+                return None
+
+        data = _handle(lambda: render(
+            wr.render_export_md(conn, project_id), title=project.get("title") or "", image=figure,
+            settings={**wr.DEFAULT_LAYOUT, **(project.get("settings") or {})}, line_numbers=line_numbers))
+        return Response(data, headers={"Content-Disposition": f'attachment; filename="{project_id}.docx"'},
+                        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
     elif format in ("html", "print"):
         project = _handle(lambda: wr.get_project(conn, project_id))
         text = _handle(lambda: wr.render_export_md(conn, project_id))
@@ -442,17 +520,16 @@ def projects_export(project_id: str, format: str = Query("md")):
           @media print {{ body {{ background:white; }} main {{ width:auto; min-height:0; margin:0; box-shadow:none; }} }}
         """
         return HTMLResponse(f"""<!doctype html><html><head><meta charset='utf-8'><title>{html.escape(project.get('title','Manuscript'))}</title>
-          <link rel='stylesheet' href='https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css'>
+          <style>{_library("katex/katex.min.css")}</style>
           <style>{css}</style></head><body><main class='{style}' id='paper'><div id='content'></div></main>
           <script type='application/json' id='source'>{source_json}</script>
-          <script src='https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js'></script>
-          <script src='https://cdn.jsdelivr.net/npm/marked@12/marked.min.js'></script>
-          <script src='https://cdn.jsdelivr.net/npm/marked-katex-extension@5/lib/index.umd.js'></script>
-          <script>marked.use({{gfm:true,breaks:false}}); if(window.markedKatex) marked.use(markedKatex({{throwOnError:false,nonStandard:true}}));
-            const src=JSON.parse(document.getElementById('source').textContent); const out=marked.parse(src); document.getElementById('content').innerHTML=window.DOMPurify ? DOMPurify.sanitize(out) : out;</script>
-          </body></html>""", headers={"Content-Disposition": f'attachment; filename="{project_id}.html"'})
+          {"".join(f"<script>{_library(name)}</script>" for name in ("marked.min.js", "katex/katex.min.js", "marked-katex.js", "purify.min.js", "../markdown.js"))}
+          <script>const src=JSON.parse(document.getElementById('source').textContent);
+            document.getElementById('content').innerHTML=renderMarkdown(src,{{breaks:false}});
+            {"addEventListener('load',()=>setTimeout(print,400));" if format == "print" else ""}</script>
+          </body></html>""", headers={"Content-Disposition": f'attachment; filename="{project_id}.html"'} if format == "html" else {})
     else:
-        raise HTTPException(400, "format must be 'md', 'html', 'print', or 'bibtex'")
+        raise HTTPException(400, "format must be 'md', 'docx', 'html', 'print', or 'bibtex'")
     return PlainTextResponse(
         text,
         headers={"Content-Disposition": f'attachment; filename="{name}"'},

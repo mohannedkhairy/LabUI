@@ -42,6 +42,8 @@ ddgs>=9.14                         # DuckDuckGo (multi-backend) web results
 # ── Journal-Fit tracker (JFR) ────────────────────────────────────────────────
 apscheduler>=3.11
 feedparser>=6                      # journal RSS corpus refresh
+python-docx>=1.1,<2                # Word export of manuscripts
+markdown-it-py>=3                  # Markdown parser for the Word export
 pyyaml>=6
 qdrant-client>=1.18
 peft>=0.19.1

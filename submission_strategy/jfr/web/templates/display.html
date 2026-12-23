@@ -27,7 +27,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/static/themes.css">
+  <link rel="stylesheet" href="{{ asset('themes.css') }}">
 
   <style>
   /* Geometry only — every colour resolves to the shared theme tokens. */
@@ -178,6 +178,19 @@
   #offline.show { display: flex; }
   #offline .panel { text-align: center; padding: 34px 48px; }
   #offline .live-dot { margin: 0 auto 14px; }
+  @media (max-width: 760px) {
+    html, body { height: auto; min-height: 100%; }
+    body { overflow: auto; }
+    #display { height: auto; min-height: 100vh; min-height: 100dvh; }
+    main { display: flex; flex-direction: column; flex: 1 0 auto; }
+    header { align-items: center; gap: 12px; }
+    .brand-sub { display: none; }
+    .clock-time { font-size: 24px; }
+    .clock-date { font-size: 11px; letter-spacing: .08em; white-space: nowrap; }
+    .hero-stats, .lab-stats { gap: 8px; }
+    .lab-stats { grid-template-columns: 1fr 1fr; }
+    #ticker-panel { min-height: 160px; }
+  }
   </style>
 </head>
 <body>
@@ -269,7 +282,7 @@
     </div>
   </div>
 
-  <script src="/static/display.js"></script>
-  <script src="/static/display_bubbles.js"></script>
+  <script src="{{ asset('display.js') }}"></script>
+  <script src="{{ asset('display_bubbles.js') }}"></script>
 </body>
 </html>

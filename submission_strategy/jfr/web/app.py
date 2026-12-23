@@ -133,7 +133,9 @@ if os.getenv("ALTARE") == "1" and os.getenv("LABUI_HOSTED") != "1":
     raise RuntimeError("Use python deploy/altare.py on Altare.")
 if os.getenv("LABUI_HOSTED") == "1":
     from jfr.web.hosted import HostedAccess
-    app.add_middleware(HostedAccess)
+    from jfr.web.templating import PageCompression
+    app.add_middleware(PageCompression)
+    app.add_middleware(HostedAccess)  # Added last, so access is checked first.
 elif access_policy := os.environ.get('LABUI_ACCESS_POLICY'):
     from jfr.web.private_access import PrivateAccessMiddleware
     app.add_middleware(PrivateAccessMiddleware, policy_path=access_policy)
@@ -147,6 +149,15 @@ except Exception as e:
 
 from jfr.web.library_routes import router as _library_router
 app.include_router(_library_router, prefix="/api/rag", tags=["library"])
+
+try:
+    from jfr.web.paper_metadata import router as _metadata_router
+    app.include_router(_metadata_router, prefix="/api/rag", tags=["library"])
+except Exception as e:
+    print(f"[metadata] router import failed: {e}")
+
+from jfr.web.backup import router as _backup_router
+app.include_router(_backup_router, tags=["backup"])
 
 from jfr.web.scout_routes import router as _scout_router
 app.include_router(_scout_router, tags=["publication-scout"])

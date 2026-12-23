@@ -78,3 +78,14 @@ test('an open picker closes when the cursor moves to a different citation', asyn
   cm.cursor.ch=cm.text.length; cm.events.cursorActivity();
   assert.equal(cm.hints,null);
 });
+
+test('Grouped keys share one pair of brackets and drafted numbers become keys', () => {
+  const cites = require('../submission_strategy/jfr/web/static/writing_citations.js');
+  const map = cites.index([{ paper_id: 'p1', citation_key: 'cai2024', n: 2, title: 'A' }, { paper_id: 'p2', citation_key: 'li2020', n: 1, title: 'B' }]);
+  const shown = text => cites.render(text, map, value => value).replace(/<[^>]+>/g, '');
+  assert.equal(shown('Stable [@cai2024; @li2020] and @cai2024.'), 'Stable [1, 2] and [2].');
+  assert.equal(shown('[@cai2024; @unknown]'), '[[2]; @unknown]');
+  const sources = [{ n: 1, citation_key: 'cai2024' }, { n: 2, paper_id: 'p2' }, { n: 3, citation_key: 'li2020' }];
+  assert.equal(cites.fromNumbers('One [1]. Many [1, 3]. Range [1–3]. Not ours [9]. A [1](link).', sources),
+    'One [@cai2024]. Many [@cai2024; @li2020]. Range [@cai2024; @p2; @li2020]. Not ours [9]. A [1](link).');
+});

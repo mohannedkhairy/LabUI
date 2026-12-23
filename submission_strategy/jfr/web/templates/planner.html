@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Planner{% endblock %}
 {% block heading %}Planner{% endblock %}
-{% block subtitle %}<span id="plan-summary">Experiments, tasks and dates — one place</span>{% endblock %}
+{% block subtitle %}<span id="plan-summary">Experiments, tasks and dates</span>{% endblock %}
 {% block header_actions %}
   <button onclick="openNew('task')" class="toolbar-btn">
     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
@@ -198,6 +198,30 @@
   .cond-row { display: grid; grid-template-columns: 1fr 1fr 26px; gap: 6px; margin-bottom: 6px; }
   .paper-row { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--line);
                border-radius: var(--radius-sm); margin-bottom: 6px; background: var(--raised); }
+  @media (max-width: 760px) {
+    .pl-bar { gap: 8px; }
+    .pl-bar > .seg { flex: 1 0 100%; }
+    .pl-bar > .seg button { flex: 1; padding-block: 8px; }
+    .pl-nav { flex: 1 0 100%; }
+    .pl-nav .pl-label { flex: 1; min-width: 0; }
+    .pl-nav button.arrow { width: 38px; height: 38px; }
+    .pl-bar > .flex-1 { display: none; }
+    .fchip { padding: 7px 11px; }
+    .pl-quick { flex-wrap: wrap; }
+    .pl-quick input { order: -1; flex: 1 0 100%; padding-block: 6px; }
+    .pl-quick .kind-toggle { margin-right: auto; }
+    .pl-bar > div:last-child { flex: 1 0 100%; min-width: 0; }
+    #f-ms { flex: 1 1 0; min-width: 0; max-width: none !important; }
+    #f-q { flex: 1 1 0; min-width: 110px; width: auto !important; }
+    .lrow { flex-wrap: wrap; gap: 4px 9px; padding: 11px 12px; }
+    .lrow .t { flex: 1 0 60%; white-space: normal; overflow-wrap: anywhere; }
+    .lrow .ctx { order: 5; max-width: 100%; flex-basis: 100%; padding-left: 22px; }
+    .pill .t { -webkit-line-clamp: 1; word-break: break-all; font-size: 9.5px; }
+    .month .dow { letter-spacing: 0; padding-inline: 3px; }
+    .prop { grid-template-columns: 92px minmax(0, 1fr); }
+    #pl-drawer { inset: 0; width: auto; border-radius: 0; border: 0; }
+    .check { width: 20px; height: 20px; }
+  }
   .x-btn { color: var(--ink-faint); font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 4px; }
   .x-btn:hover { color: var(--danger); background: var(--sunken); }
   .seg-sm button { font-size: 12px; padding: 4px 8px; }
@@ -224,7 +248,7 @@
     <button class="fchip" data-filter="experiment"><span class="dot"></span>Experiments</button>
     <button class="fchip" data-filter="task"><span class="dot"></span>Tasks</button>
     <button class="fchip" data-filter="done"><span class="dot"></span>Done</button>
-    <select id="f-ms" class="field" style="width: auto; padding: 4px 8px; font-size: 12px;" title="Filter by manuscript">
+    <select id="f-ms" class="field" style="width: auto; max-width: 240px; padding: 4px 8px; font-size: 12px;" title="Filter by manuscript">
       <option value="">All manuscripts</option>
       {% for m in manuscripts %}<option value="{{ m.id }}">{{ m.title[:48] }}</option>{% endfor %}
     </select>
@@ -295,7 +319,7 @@ const PLS = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e)
 
 let items = [], TODAY = isoDay(new Date());
 let state = {
-  view: PLS.get('labui-plan-view', 'month'),
+  view: PLS.get('labui-plan-view', innerWidth < 760 ? 'list' : 'month'),
   anchor: TODAY,                         // any day inside the shown month/week
   kinds: new Set(['experiment', 'task']),
   showDone: PLS.get('labui-plan-done', '1') === '1',
@@ -367,7 +391,7 @@ async function load() {
   try {
     const r = await fetch('/api/plan/items');
     const d = await r.json();
-    items = d.items || []; TODAY = d.today || TODAY;
+    items = d.items || [];   // Days follow this device's calendar, not the server's.
   } catch (e) {
     document.getElementById('pl-main').innerHTML = `<div class="text-sm py-8" style="color: var(--danger)">Could not load the planner: ${esc(e.message)}</div>`;
     return;
@@ -422,8 +446,8 @@ function render() {
   const exps = items.filter(i => i.kind === 'experiment'), tasks = items.filter(i => i.kind === 'task');
   const open = tasks.filter(t => !t.closed).length, overdue = items.filter(isOverdue).length;
   document.getElementById('plan-summary').textContent = items.length
-    ? `${exps.filter(e => !e.closed).length} experiments in flight · ${open} open tasks` + (overdue ? ` · ${overdue} overdue` : '')
-    : 'Experiments, tasks and dates — one place';
+    ? `${labui.plural(exps.filter(e => !e.closed).length, 'open experiment')} · ${labui.plural(open, 'open task')}` + (overdue ? ` · ${overdue} overdue` : '')
+    : 'Experiments, tasks and dates';
 
   const main = document.getElementById('pl-main');
   const vis = visible();
@@ -534,6 +558,7 @@ function renderList(vis) {
     ['Tomorrow', i => !i.closed && i.date === addDays(TODAY, 1)],
     ['Later this week', i => !i.closed && i.date > addDays(TODAY, 1) && i.date <= weekEnd],
     ['Coming up', i => !i.closed && i.date > weekEnd], ['Unscheduled', i => !i.closed && !i.date],
+    ['In progress since', i => !i.closed && i.date < TODAY],
     ['Done', i => i.closed]];
   const used = new Set(); let html = '';
   for (const [label, test] of groups) {
@@ -863,8 +888,8 @@ async function createFromDrawer() {
 async function deleteItem() {
   const it = drawerItem; if (!it || !it.id) return;
   const name = it.kind === 'experiment' ? it.data.name : it.data.title;
-  const extra = it.kind === 'experiment' ? '\n\nIts notes stay in Notes; linked tasks are kept but unlinked.' : '';
-  if (!confirm(`Delete “${name}”?${extra}`)) return;
+  const extra = it.kind === 'experiment' ? 'Its notes stay in Notes. Linked tasks are kept without the link.' : 'This cannot be undone.';
+  if (!await labui.ask(extra, { title: `Delete “${name}”?`, confirm: 'Delete', danger: true })) return;
   await fetch(`/api/${it.kind === 'task' ? 'tasks' : 'experiments'}/${encodeURIComponent(it.id)}`, { method: 'DELETE' });
   dirty = false; await closeDrawer(); await load(); toast('Deleted');
 }

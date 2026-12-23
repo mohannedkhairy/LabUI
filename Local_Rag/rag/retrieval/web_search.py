@@ -87,8 +87,9 @@ def web_search(query: str, max_results: int = 6, academic_boost: bool = True) ->
         log.error("Web search returned no results for %r", query)
         return []
 
-    # Filter and rank
-    filtered = [r for r in raw if _domain(r.get("href", "")) not in _BLOCKLIST]
+    # Filter and rank. Some engines return a redirect path of their own instead of an address.
+    filtered = [r for r in raw if str(r.get("href") or "").startswith(("https://", "http://"))
+                and _domain(r["href"]) not in _BLOCKLIST]
     filtered.sort(key=_score, reverse=True)
 
     results = []

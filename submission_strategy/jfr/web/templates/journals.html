@@ -1,14 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Journals{% endblock %}
 {% block heading %}Journals{% endblock %}
+{% block subtitle %}The journals that your manuscripts are compared with{% endblock %}
 
-{% block head %}<link rel="stylesheet" href="/static/journal-editor.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('journal-editor.css') }}"><link rel="stylesheet" href="{{ asset('pages.css') }}">{% endblock %}
 
 {% block content %}
 <!-- ── Add journal sources ─────────────────────────────────────── -->
-<div class="mb-5 bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+<div class="jr-tools">
+<div class="tile">
   <div class="flex items-center justify-between mb-3">
-    <h3 class="text-sm font-semibold text-gray-800">Add a journal source</h3>
+    <h3 class="text-sm font-semibold text-gray-800">Add a journal</h3>
     <button onclick="toggleManual()" id="manual-toggle"
             class="text-xs text-indigo-600 hover:underline">Add manually instead</button>
   </div>
@@ -16,11 +18,11 @@
   <!-- Online search (Crossref) -->
   <div id="online-pane">
     <div class="flex gap-2">
-      <input id="jq" type="text" placeholder="Search journals online by name or ISSN (e.g. “Soft Matter” or 1744-6848)…"
+      <input id="jq" type="text" placeholder="Journal name or ISSN" aria-label="Find a journal online"
              onkeydown="if(event.key==='Enter') searchOnline()"
-             class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
+             class="field flex-1 min-w-0">
       <button onclick="searchOnline()"
-              class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg">Search online</button>
+              class="toolbar-btn btn-signal">Search online</button>
     </div>
     <div id="online-results" class="mt-3 space-y-2"></div>
   </div>
@@ -28,33 +30,33 @@
   <!-- Manual add -->
   <div id="manual-pane" class="hidden">
     <div class="grid grid-cols-2 gap-2">
-      <input id="m-name" placeholder="Journal name *" class="border border-gray-300 rounded-lg px-3 py-2 text-sm col-span-2">
-      <input id="m-publisher" placeholder="Publisher" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
-      <input id="m-if" type="number" step="0.1" placeholder="Impact factor" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
-      <input id="m-issn-p" placeholder="ISSN (print)" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
-      <input id="m-issn-e" placeholder="ISSN (electronic)" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
-      <input id="m-url" placeholder="Submission URL" class="border border-gray-300 rounded-lg px-3 py-2 text-sm col-span-2">
-      <textarea id="m-scope" placeholder="Scope statement (optional)" class="border border-gray-300 rounded-lg px-3 py-2 text-sm col-span-2" rows="2"></textarea>
+      <input id="m-name" placeholder="Journal name *" class="field col-span-2">
+      <input id="m-publisher" placeholder="Publisher" class="field">
+      <input id="m-if" type="number" step="0.1" placeholder="Impact factor" class="field">
+      <input id="m-issn-p" placeholder="ISSN (print)" class="field">
+      <input id="m-issn-e" placeholder="ISSN (electronic)" class="field">
+      <input id="m-url" placeholder="Submission URL" class="field col-span-2">
+      <textarea id="m-scope" placeholder="Scope statement (optional)" class="field col-span-2" rows="2"></textarea>
     </div>
     <button onclick="addManual()"
-            class="mt-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg">Add journal</button>
+            class="mt-2 toolbar-btn btn-signal">Add journal</button>
   </div>
   <div id="add-status" class="mt-2 text-xs"></div>
 </div>
 
 <!-- ── Corpus refresh ──────────────────────────────────────────── -->
-<div class="mb-5 bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+<div class="tile">
   <div class="flex items-center justify-between gap-4">
     <div class="min-w-0">
-      <h3 class="text-sm font-semibold text-gray-800">Articles and Journal Impact Factors</h3>
+      <h3 class="text-sm font-semibold text-gray-800">Recent articles and impact factors</h3>
       <p class="text-xs text-gray-500">
-        {% if corpus_status.jcr_configured %}Refresh checks Clarivate for the latest IF.
-        {% else %}Automatic IF updates require a Clarivate Journals API key. Import a JCR CSV to update IFs offline.{% endif %}
+        {% if corpus_status.jcr_configured %}A refresh downloads recent articles and checks Clarivate for the latest impact factors.
+        {% else %}A refresh downloads recent articles. Import a JCR CSV file to update impact factors.{% endif %}
       </p>
       <p id="corpus-msg" class="text-xs text-gray-500 mt-0.5">{{ corpus_status.message }}</p>
     </div>
     <button id="corpus-refresh-btn" onclick="refreshCorpus()"
-            class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed">
+            class="shrink-0 toolbar-btn btn-signal">
       Refresh now
     </button>
   </div>
@@ -85,13 +87,13 @@
     <span id="corpus-next"></span>
   </div>
 </div>
+</div>
 
-{% with trash_label="Journal", trash_url="/api/trash/journals" %}
-  {% include "_trash.html" %}
-{% endwith %}
 
 <!-- ── Journal table ───────────────────────────────────────────── -->
-<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
+<div class="flex items-center gap-3 mb-3"><h2 class="text-sm font-semibold">{{ journals | length }} journal{{ 's' if journals | length != 1 }}</h2>
+  <input type="search" id="jr-filter" class="field" style="max-width: 280px" placeholder="Filter by name or publisher" aria-label="Filter journals"></div>
+<div class="tile tile-flush overflow-x-auto">
   <table id="journal-table" class="w-full text-sm">
     <thead class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
       <tr>
@@ -107,12 +109,12 @@
     <tbody class="divide-y divide-gray-100">
       {% for j in journals %}
       <tr class="hover:bg-gray-50">
-        <td class="px-6 py-3">
+        <td data-label="" class="px-6 py-3">
           <div class="font-medium text-gray-800">{{ j.name }}</div>
           <div class="font-mono text-xs text-gray-400">{{ j.id }}</div>
         </td>
-        <td class="px-6 py-3 text-gray-500">{{ j.publisher }}</td>
-        <td class="px-6 py-3">
+        <td data-label="Publisher" class="px-6 py-3 text-gray-500">{{ j.publisher }}</td>
+        <td data-label="Impact factor" class="px-6 py-3">
           {% if j.impact_factor is defined and j.impact_factor is not none %}
           <span class="font-medium
             {% if j.impact_factor >= 8 %}text-green-700
@@ -125,7 +127,7 @@
           <span class="text-gray-300">—</span>
           {% endif %}
         </td>
-        <td class="px-6 py-3">
+        <td data-label="Open access" class="px-6 py-3">
           {% if j.is_fully_oa %}
           <span class="text-xs bg-orange-50 text-orange-600 px-1.5 py-0.5 rounded">Full OA</span>
           {% elif j.is_hybrid_oa %}
@@ -134,10 +136,10 @@
           <span class="text-xs text-gray-300">—</span>
           {% endif %}
         </td>
-        <td class="px-6 py-3 text-right text-gray-600">{{ j.article_count }}
+        <td data-label="Articles" class="px-6 py-3 text-right text-gray-600">{{ j.article_count }}
           {% if j.last_corpus_refresh %}<div class="text-xs text-gray-500 whitespace-nowrap">Checked {{ j.last_corpus_refresh[:10] }}</div>{% endif %}
         </td>
-        <td class="px-6 py-3 text-right">
+        <td data-label="Embedded" class="px-6 py-3 text-right">
           {% if j.article_count > 0 %}
           <span class="{% if j.embedded_count == j.article_count %}text-green-600{% elif j.embedded_count > 0 %}text-amber-600{% else %}text-gray-300{% endif %}">
             {{ j.embedded_count }}
@@ -146,7 +148,7 @@
           <span class="text-gray-300">0</span>
           {% endif %}
         </td>
-        <td class="px-6 py-3 text-right whitespace-nowrap">
+        <td data-label="" class="px-6 py-3 text-right whitespace-nowrap">
           <button type="button" data-edit-journal="{{ j.id }}" aria-label="Edit {{ j.name }}"
                   class="text-indigo-600 hover:underline text-xs mr-3">Edit</button>
           {% if j.inactive %}<span class="text-xs text-amber-700 mr-3">Inactive</span>
@@ -164,6 +166,10 @@
       {% endfor %}
     </tbody>
   </table>
+</div>
+<div class="mt-5">{% with trash_label="Journal", trash_url="/api/trash/journals" %}
+  {% include "_trash.html" %}
+{% endwith %}
 </div>
 {% endblock %}
 
@@ -208,12 +214,19 @@ async function refreshJournalTable() {
     if (!rows) throw Error();
     const focused = document.activeElement?.dataset.editJournal;
     document.querySelector("#journal-table tbody").replaceWith(rows);
+    filterJournals();
     rows.querySelectorAll("[data-refresh]").forEach(button => button.disabled = corpusWasRunning);
     if (focused) Array.from(rows.querySelectorAll("[data-edit-journal]"))
       .find(button => button.dataset.editJournal === focused)?.focus({preventScroll:true});
   } catch {
     setStatus("Could not refresh the journal list. Reload this page to see the latest changes.", false);
   }
+}
+
+document.getElementById('jr-filter').addEventListener('input', filterJournals);
+function filterJournals() {
+  const q = document.getElementById('jr-filter').value.trim().toLowerCase();
+  document.querySelectorAll('#journal-table tbody tr').forEach(row => { row.hidden = !!q && !row.textContent.toLowerCase().includes(q); });
 }
 
 function setStatus(msg, ok) {
@@ -249,7 +262,7 @@ async function searchOnline() {
           <div class="text-xs text-gray-400">${esc(j.publisher || '—')}${j.issn_print ? ' · ISSN ' + esc(j.issn_print) : ''}${j.issn_electronic ? ' / ' + esc(j.issn_electronic) : ''}</div>
         </div>
         <button type="button" data-lookup-index="${i}"
-                class="ml-3 shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3 py-1.5 rounded-md">Add</button>
+                class="ml-3 shrink-0 toolbar-btn btn-signal">Add</button>
       </div>`).join('');
     out.querySelectorAll('[data-lookup-index]').forEach(button => {
       button.onclick = () => addOnline(d.results[button.dataset.lookupIndex], button);
@@ -306,7 +319,7 @@ async function addManual() {
 }
 
 async function deleteJournal(id, name) {
-  if (!confirm('Move “' + name + '” and its articles to Journal trash?')) return;
+  if (!await labui.ask('You can restore the journal and its articles from Journal trash.', { title: 'Remove “' + name + '”?', confirm: 'Remove' })) return;
   try {
     const r = await fetch('/api/trash/journals/' + encodeURIComponent(id), { method: 'POST' });
     if (!r.ok) {
